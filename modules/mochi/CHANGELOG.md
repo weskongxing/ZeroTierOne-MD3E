@@ -1,0 +1,267 @@
+# Changelog / 更新日志
+
+## Unreleased / 未发布
+
+### Overlay teardown / 浮层销毁时机
+
+- Fixed: an `InWindowOverlay` (sheet, dialog, popover, toast, menu) that is still composed when the root engine or theme changes no longer removes its `ComposeView` from the `DecorView` in the same frame. Detaching during the window's measure pass could crash `FrameLayout.onMeasure`; the overlay is now hidden immediately, detached on the next posted frame, and detached synchronously only when the window is already gone. A missing child view no longer throws during teardown.
+  修正：根引擎或主题切换时仍挂着的 `InWindowOverlay`（面板、对话框、弹出层、提示、菜单）不再在同一帧从 `DecorView` 摘除 `ComposeView`。窗口测量过程中 detach 会让 `FrameLayout.onMeasure` 崩溃；现在先立即隐藏，下一帧再 detach，窗口已经销毁时才同步摘除；销毁时也不再因缺少子 View 抛异常。
+
+### Fit-content sheet / 内容高度面板
+
+- Added: `MochiSheetDetent.FitContent` stops the sheet at its content height with the same floating insets as `Medium`; content taller than the available height stops at the full-screen detent and scrolls. Combine it with `Large` to keep full-screen expansion.
+  新增：`MochiSheetDetent.FitContent` 让面板停在内容高度，留边与半屏一致；内容超过可用高度时停在全屏位置并滚动。与 `Large` 组合时仍可上拉到全屏。
+- Changed: `FitContent` measures up to `largeTop` instead of half height, and `fitHeight` now includes the navigation-bar inset and the floating bottom margin. The first frame no longer throws when the window height has not arrived, `largeness` stays finite when fit content fills the screen, and the entry animation keeps following the content height, so late-loading lists and images no longer need a corrective animation.
+  变更：`FitContent` 的测量上限由半屏改为全屏，`fitHeight` 计入导航安全区与悬浮底边；首帧窗口高度未回写时不再抛异常，内容撑满全屏时 `largeness` 不再退化为 NaN，弹出动画持续跟随内容高度，异步加载的列表与图片不再需要补正动画。
+
+### Submenus / 一层子菜单
+
+- `MochiItem.children` + `MochiDropdown` / `MochiIconDropdown` 的 `onChildClick(parent, child)`: one level of submenu. Tapping a parent switches layer instead of selecting it, a back row (‹ + parent label) sits at the top of the panel, the system back key pops the layer first, the panel height follows the child count, and the list starts at the top when entering while the top layer keeps its scroll. Without `onChildClick` an item with `children` behaves like a plain item, so an entry can never do nothing. Two levels only.
+  `MochiItem.children` 与 `MochiDropdown` / `MochiIconDropdown` 的 `onChildClick(parent, child)`：一层子菜单。点父项是换层不是选中，面板顶部出现返回条（‹ + 父项标题），返回键先退这一层；面板高度按子项个数重算，进子菜单从顶部开始滚、回顶层保留原位。没给 `onChildClick` 时带 `children` 的项按普通项处理，不会出现点了没反应的入口。只支持两层。
+
+### Empty toggle circles / 关掉的开关不画空心圈
+
+- `MochiItem.checked = false` no longer draws an empty check circle: the slot in the check column is still reserved, so rows stay aligned with the checkmark / selected column, but a toggle that is off shows nothing. Matches how iOS menus mark switches, and keeps a list of mostly-off toggles from looking like a column of circles.
+  `MochiItem.checked = false` 不再画空心勾选圈：勾那一列的位置照旧保留（行还是和单选对勾对齐），但关掉的开关什么都不显示。和 iOS 菜单的开关一致，也避免一整列都是圆圈。
+
+### Anchor-only menu / 只有锚点的菜单
+
+- New `MochiDropdownMenu(anchorBounds, expanded, onExpandedChange, items, onItemClick, …)`: the menu overlay is now independent of the button, so a caller that draws its own button (its own top bar button, an icon button, any custom control) still gets the native panel, items, submenus, scrolling and back handling. The `IntRect` anchor is in window coordinates, nothing is drawn in the overlay where the button would be, and there is no press-to-open or press-and-slide. `anchorColor` adds the metaball neck when the anchor does have a background colour.
+  新增 `MochiDropdownMenu(anchorBounds, expanded, onExpandedChange, items, onItemClick, …)`：菜单浮层从按钮里拆出来，自己画按钮的调用方（项目顶栏按钮、图标按钮、任意自定义控件）也能拿到原生面板、选项、子菜单、滚动和返回键。`IntRect` 锚点是窗口坐标，浮层里不画按钮那一端，也没有「按下即开」和按住滑选；锚点有底色时传 `anchorColor` 就能连上融球颈。
+
+### Menu items: per-item state, checks, grouping / 菜单项：逐项状态、勾选、分组
+
+- `MochiItem` gains `id`, `enabled`, `checked`, `dividerBefore` and `groupTitleBefore`: disabled rows keep their slot but never highlight or commit, `checked` draws an independent check circle next to the single-select checkmark, a divider is drawn at the row top and a group title sits inside the row, so panel height, scroll range and `onItemClick(index)` semantics are unchanged. Rows are keyed by `id` when given, so reordering doesn't carry state over. `MochiContextMenu` gets the same behaviour.
+  `MochiItem` 新增 `id`、`enabled`、`checked`、`dividerBefore`、`groupTitleBefore`：禁用项仍占一行但不亮、不提交；`checked` 在单选对勾之外画独立勾选圈；分隔线画在行顶、分组小标题压在同一行里，面板高度、滚动量和 `onItemClick(index)` 语义都不变。给了 `id` 的行按它复用，重排不会串状态。`MochiContextMenu` 同样生效。
+- `MochiDropdown` / `MochiIconDropdown` gain `commitAfterDismiss = true`: close the menu first and call `onItemClick` after the close animation finishes, for work that must not run while the DecorView overlay is still attached (switching the root theme). The default keeps the old order.
+  `MochiDropdown` / `MochiIconDropdown` 新增 `commitAfterDismiss = true`：先收起菜单，等收起动画结束再回调 `onItemClick`，给「浮层还挂着就不能做」的操作（比如切换根主题）用。默认顺序不变。
+- Fixed: with `trigger = Press`, the button's semantic click (accessibility, keyboard) now always opens the menu instead of running `onClick`; `onLongClick` is installed only for `trigger = LongPress`.
+  修正：`trigger = Press` 时按钮的语义点击（无障碍、键盘）现在总是打开菜单，不再执行 `onClick`；`onLongClick` 只在长按触发器下安装。
+- `LocalMochiDismiss`: content inside a popover panel (`MochiPopoverButton`, `MochiPopoverBox`, the `content` form of `MochiDropdown`) can close it without capturing the caller's closure.
+  `LocalMochiDismiss`：弹出层面板里的内容（`MochiPopoverButton`、`MochiPopoverBox`、`MochiDropdown` 的 `content` 模式）不用再拿调用方的闭包就能关掉面板。
+
+- Docs: the README is now English first (Chinese in README.zh-CN.md) with a star history chart; GIF recordings are removed; guides are reworded for developers.
+  文档：README 改为英文为主（中文见 README.zh-CN.md），加了 Star 趋势图；去掉 GIF 录屏；指南改成面向开发者的写法。
+
+- Shapes and morphing: `MochiExpressiveShapes` adds all 35 Material 3 Expressive normalized polygons plus 5 Mochi extensions (`Squircle`, `Hexagon`, `Octagon`, `Shield`, `Drop`) with bilingual keyword search (`search`, `searchCorners`, `byId`) and zero `material3` dependency. `MochiPolygon` implements `Shape` directly with 0.5px quantized LRU caching and custom builders (`circle`, `regular`, `star`, `pill`, `vertices`); `MochiShapeMorph`, `rememberMochiMorphShape`, `rememberMochiInteractivePolygonShape`, and `rememberMochiAnimatedCornerShape` provide interruptible spring morphing with overshoot protection, paired with `MochiMorphIndicator` / `MochiContainedMorphIndicator` and `MochiMorphBox`.
+  形状与变形：在不依赖 `material3` 的前提下新增 `MochiExpressiveShapes`（完整收录 35 种 Material 3 Expressive 归一化多边形与 `Squircle`、`Hexagon`、`Octagon`、`Shield`、`Drop` 5 种扩展形状），支持中英文关键词分档检索（`search`、`searchCorners`、`byId`）。`MochiPolygon` 直接实现 `Shape` 并内置 `0.5px` 量化 LRU 缓存与自定义工厂（`circle`、`regular`、`star`、`pill`、`vertices`）；`MochiShapeMorph`、`rememberMochiMorphShape`、`rememberMochiInteractivePolygonShape` 与 `rememberMochiAnimatedCornerShape` 提供带弹簧过冲保护的可打断连续变形，并配套新增 `MochiMorphIndicator` / `MochiContainedMorphIndicator` 与 `MochiMorphBox`。
+- Glass: `MochiGlassStyle.Frosted` blurs the backdrop in place while retaining diffuse highlights, rim lighting, and shadows. Heavily blurred glass (large panels and `Frosted`) records backdrop level 0 at a coarser resolution when no sampling path reads the finest levels, cutting backdrop and pyramid pixels to roughly a quarter with identical blur radius. Fixed navigation transitions showing a stale glass backdrop after scrolling by invalidating the rest snapshot when the backdrop re-records or a list scrolls.
+  液态玻璃：新增毛玻璃样式 `MochiGlassStyle.Frosted`（原位模糊背景并保留漫反射高光、亮边与投影）。重度模糊玻璃（大面板与 `Frosted`）在不读取最细层级时按更粗分辨率录制第 0 级背景，背景与模糊金字塔像素量降至约四分之一且模糊半径不变。修复滚动后触发页面转场时上一页玻璃背景错位的问题（来源重录或列表滚动后立即作废静止快照）。
+- Scroll edge and blur: `MochiTopBarStyle` (`Frosted`, `GradientBlur`, `SolidFade`, `TranslucentFade`) and `MochiScrollEdge.of(style)` configure top-bar scroll edges, with new `softness`, `inset`, `softnessBottom`, and `insetBottom` parameters. `GradientBlur` implements the iOS 26.5 soft scroll edge (`21.5dp` / `3dp` top, `28dp` / `-1dp` bottom, tightened to `1.25·a - 0.25`, `2dp` variable blur under `0.85` page background). The iOS 27 uniform top-bar blur uses downsampled system blur, and `mochiProgressiveBlur` / variable scroll-edge blur use a true two-pass per-pixel variable-radius Gaussian shader.
+  滚动边缘与模糊：新增 `MochiTopBarStyle`（`Frosted`、`GradientBlur`、`SolidFade`、`TranslucentFade`）与 `MochiScrollEdge.of(style)`，并补充 `softness`、`inset`、`softnessBottom`、`insetBottom` 参数。`GradientBlur` 对齐 iOS 26.5 柔和滚动边缘（顶部 `21.5dp` / `3dp`、底部 `28dp` / `-1dp`，按 `1.25·a - 0.25` 收紧，顶部 `2dp` 变半径模糊叠加 `0.85` 页面底色）。iOS 27 顶栏均匀模糊改用内部降采样的系统模糊；`mochiProgressiveBlur` 与变半径边缘模糊采用横竖两遍逐像素变半径高斯着色器。
+- Menus: `MochiItem` adds `divider`, `submenu`, `checked`, `onClick`, and `panel`; `MochiContextMenu` adds `accessory` (for example a reaction bar on the opposite side of a message bubble) and makes `onItemClick` optional. `MochiContextMenu` opens and closes with the detached FlClash-fitted morph and metaball engine, and submenus / custom panels expand from the triggering row as a stacked card with metaball morph while scaling the parent menu down by `6%` and dimming it by `5%`. Fixed swallowed taps during submenu transitions and double jumps on the lifted preview card.
+  菜单：`MochiItem` 新增 `divider`、`submenu`、`checked`、`onClick` 与 `panel`；`MochiContextMenu` 新增卡片对侧附件插槽 `accessory`（如消息气泡上方的表情回应条），并将 `onItemClick` 设为可选。上下文菜单统一采用分离式 FlClash 弹簧曲线与融球开合；二级子菜单与自定义二级面板从触发行以水滴融球动画展开为独立叠层卡片（父菜单缩小 `6%` 并压暗 `5%`）。修复子菜单过渡期间吞点击及预览卡片展开时二次跳动的问题。
+- Navigation: shared toolbars hand off pressed glass bar buttons from their live pressed scale and offset instead of snapping back first. Side pushes inside `MochiSheet` retain rounded transition outlines without dimming the underlying sheet page.
+  导航：共享顶栏直接从玻璃栏按钮按下时的实时缩放与偏移接手过渡，按下跳转时不再先缩回原尺寸。`MochiSheet` 内部侧推子页时不再重复压暗下层面板页，仅保留圆角轮廓。
+- Inputs and search: `MochiSearchBar` adds `height` (`MochiSearchToolbar` switches to `44.dp` alongside bar buttons so top and bottom edges align); `MochiTextField` adds `onRevealChange` and `onFocusChange`.
+  输入与搜索：`MochiSearchBar` 新增 `height` 参数（`MochiSearchToolbar` 两侧配有栏按钮时自动采用 `44.dp` 与按钮上下对齐）；`MochiTextField` 新增 `onRevealChange` 与 `onFocusChange` 回调。
+- Performance and stability: across the library, removed resting offscreen `RenderNode`s from `mochiBlur`, `MochiBlurCrossfade`, `mochiAnimateHeight`, `mochiPressDeform`, and `MochiListRow`; stopped idle `InfiniteTransition` loops in determinate `MochiProgressRing`, resting `MochiPullRefresh` / `MochiActivityIndicator`, and unfocused `MochiCodeField`; switched `LocalMochiColorScheme` to reader-tracked `compositionLocalOf` with pre-converted Oklab endpoint interpolation, immutable default token singletons, and a shared Compose stability config (`gradle/compose-stability.conf`); eliminated per-frame allocations and redundant shader/layer work in `LiquidNode`, `LIQUID_COMMON_AGSL` (5x outer SDF culling), `MochiEdgeBlur` (compile-time Gaussian weights replacing 66 per-pixel `exp()` calls), `MochiFadeMask`, `MochiContinuity.toConvexPath`, `MochiSkeleton`, `MochiThemeRevealHost` (single-pass AGSL SDF shader on Android 13+), `MochiSwipeRow` (lazy action composition), `MochiCalendar` (cached day layouts), `MochiListDefaults.colors()` (`MochiListColors` value equality), `MochiTabBar` / `MochiGlassTabBar`, `MochiSheet` (preserving fixed content measurement when the keyboard is closed), `InWindowOverlay` (on-demand backdrop capture), and `mochi-icons` (single-pass SVG parsing and `ThreadLocal` centroid buffers).
+  性能与稳定性：全面剔除 `mochiBlur`、`MochiBlurCrossfade`、`mochiAnimateHeight`、`mochiPressDeform` 与 `MochiListRow` 在静止态的冗余硬件离屏图层；消除确定态 `MochiProgressRing`、静止态 `MochiPullRefresh` / `MochiActivityIndicator` 与未聚焦 `MochiCodeField` 的后台 120fps 无限动画空转；`LocalMochiColorScheme` 改为按读取作用域追踪的 `compositionLocalOf` 并预转 Oklab 插值端点、复用默认主题单例、接入全局 Compose 稳定性配置（`gradle/compose-stability.conf`）；消除 `LiquidNode`、`LIQUID_COMMON_AGSL`（外侧跳过 4 次有限差分 SDF）、`MochiEdgeBlur`（编译期高斯权重替代每像素 66 次 `exp()`）、`MochiFadeMask`、`MochiContinuity.toConvexPath`、`MochiSkeleton`、`MochiThemeRevealHost`（Android 13+ 单遍 AGSL 着色器）、`MochiSwipeRow`（按需懒组合操作胶囊）、`MochiCalendar`（预缓存日期排版）、`MochiListDefaults.colors()`（补齐 `MochiListColors` 值判等）、纯色/玻璃标签栏、`MochiSheet`（无键盘时保住正文固定测量缓存）、`InWindowOverlay`（按需抓取窗口背景）及 `mochi-icons`（单次 SVG 解析与 `ThreadLocal` 墨迹重心缓冲）的热路径分配与重算。
+- Fixes, accessibility, and RTL: fixed `WindowLumaCopy` strong-reference leaks on `Activity` / `Window`, `MochiThemeReveal` bitmap leaks and rotation tearing, per-`Window` ownership races in `MochiHdr` / `MochiGraphics` / `MochiSystemBars` (plus dark status-bar contrast over fullscreen sheet backdrops and API 23 class-verification guards), `InWindowOverlay` `descendantFocusability` lockups, `NavSwipeBack` cancellation / concurrent `pop()` zombie entries, `MochiTabPageTransition` cancelled-swipe overlap, `OffsetOverscrollEffect` horizontal axis lock on initial zero delta, `MochiHoldButton` cancelled-gesture `onConfirm` execution, `MochiStepper` auto-repeat interruption, `MochiWheelPicker` out-of-range rollback at boundary dates, `MochiIndexBar` release-flash to `"A"`, `MochiSheet` `onPreFling` velocity handoff into inner scrolling, 44dp touch-bounds expansion on compact controls, `LayoutDirection.Rtl` mirroring across bars/sliders/switches/segmented controls, and live `mochiReduceMotion()` / zero-duration-scale compliance.
+  缺陷修复、无障碍与 RTL：修复自适应玻璃 `WindowLumaCopy` 强引用环导致的 `Activity` 泄漏、`MochiThemeReveal` 位图泄漏与旋转撕裂、`MochiHdr` / `MochiGraphics` / `MochiSystemBars` 按窗口隔离的所有权栈竞态（补齐面板拉满全屏黑底时的白字状态栏切换及 API 23 类校验隔离）、双浮层同帧关闭锁死窗口焦点、`NavSwipeBack` 取消或并发 `pop()` 导致的僵尸页、`MochiTabPageTransition` 横滑取消叠页、Cresto 首帧零位移锁死横向回弹轴、`MochiHoldButton` 手势取消误触发确认、`MochiStepper` 长按连发中断、滚筒在边界日期滚至灰项停稳不滚回、`MochiIndexBar` 松手闪变首字母、面板推至全屏转内滚松手吞惯性速度等问题；补齐紧凑控件 44dp 触控热区无侵入外扩、核心控件全套 `LayoutDirection.Rtl` 镜像及系统关闭动画 / `mochiReduceMotion()` 实时响应。
+- Docs: standardized all English (`docs/`) and Chinese (`docs/zh_CN/`) guides and component references against current public APIs, added complete reference sections for `MochiDownloadButton`, `MochiRadialMenu`, `MochiFloatingToolbar`, `MochiSelectionToolbar`, `MochiDialogScrollContent`, `MochiSkeleton`, and `withMochiItemAnimation`, switched `README.md` to English-first (`README.zh-CN.md` for Chinese), and documented bar-glass usage over scrolling content, `MochiGlassSurface` clipping rules, and title-scaffold `16.dp` horizontal padding.
+  文档：全面规范化中英文指南与组件参考文档并与最新公开 API 对齐，补全 `MochiDownloadButton`、`MochiRadialMenu`、`MochiFloatingToolbar`、`MochiSelectionToolbar`、`MochiDialogScrollContent`、`MochiSkeleton` 与 `withMochiItemAnimation` 参考章节；`README.md` 改为英文优先（中文版见 `README.zh-CN.md`），补充滚动内容上方栏玻璃选型、`MochiGlassSurface` 裁切禁忌与标题脚手架 `16.dp` 水平边距说明。
+
+## 0.3.0 — 2026-11-18
+
+A new liquid glass engine (Beta), motion tiers shared by every component, the iOS 27 top bar, and many choreography fixes. Read **Breaking** first when upgrading from 0.2.0.
+新的液态玻璃引擎（Beta）、所有组件共用的动效档位、iOS 27 顶栏，以及一批组件配合的修正。从 0.2.0 升级请先看「不兼容」。
+
+### Breaking / 不兼容
+
+- The glass engine is replaced. Mochi glass (`MochiGlassLook`, the per-field parameters) and the shelved iOS 26 / 27 liquid glass (`MochiLiquidGlass`, `MochiLiquidGlassRecipe`, `@ShelvedLiquidGlassApi`, mochi-ios `IosGlass`, `IosGlass26`, `IosGlass27`, `IosGlassStyle`, `iosLiquidMaterials(…)`) are removed. `MochiGlassMaterial` is gone: `MochiMaterials` fields, `MochiTabBar(material)`, `MochiGlassSurface`, `MochiGlassCapsule` and `MochiGlassBlobs` take `MochiGlass?`. Migrate with `mochiGlassMaterials()` or `iosMaterials(glass, blur)`.
+  玻璃引擎整体替换。麻薯玻璃（`MochiGlassLook`、逐项参数）和已搁置的 iOS 26 / 27 液态玻璃（`MochiLiquidGlass`、`MochiLiquidGlassRecipe`、`@ShelvedLiquidGlassApi`、mochi-ios 的 `IosGlass`、`IosGlass26`、`IosGlass27`、`IosGlassStyle`、`iosLiquidMaterials(…)`）都删除了。`MochiGlassMaterial` 不再存在：`MochiMaterials` 的字段、`MochiTabBar(material)`、`MochiGlassSurface`、`MochiGlassCapsule`、`MochiGlassBlobs` 改为接受 `MochiGlass?`。迁移用 `mochiGlassMaterials()` 或 `iosMaterials(glass, blur)`。
+- `iosMaterials(isDark, glass, blur, themeAccent)` is now `iosMaterials(glass, blur, glassMaterial)`; the shade follows the theme and the accent no longer needs a flag.
+  `iosMaterials(isDark, glass, blur, themeAccent)` 改为 `iosMaterials(glass, blur, glassMaterial)`：明暗跟主题走，强调色不再需要开关。
+- The top bar's scroll edge follows iOS 27 in every appearance: once content scrolls under the bar, the whole bar area is evenly blurred (no longer a progressive blur), covered with a translucent page background, cut off hard at the bar's bottom edge, with a very faint hairline (10% black in light, 12% white in dark, 0.5dp and at least 1 pixel). The bar's text no longer changes color (`MochiScrollEdgeTone` stays; `darkText` is always null). The values are estimated from iOS 27 screenshots. `MochiScrollEdge` is now `MochiScrollEdge(blur = 16.dp, fill = 0.78f, fillDark = 0.72f)` with `MochiScrollEdge.Default`; `MochiScrollEdgeSide`, `MochiScrollEdgeLevel` and mochi-ios `IosScrollEdge` are removed.
+  顶栏滚动边缘在所有外观下改成 iOS 27 的样子：内容滚进栏下面后，栏的整块区域均匀模糊（不再是渐进模糊），上面盖半透明的页面底色，到栏下沿硬截断，下沿一条很淡的细线（浅色 10% 黑、深色 12% 白，0.5dp 至少 1 像素）。栏上文字不再换色（`MochiScrollEdgeTone` 保留，`darkText` 恒为 null）。数值是对着 iOS 27 截图估的。`MochiScrollEdge` 改为 `MochiScrollEdge(blur = 16.dp, fill = 0.78f, fillDark = 0.72f)`，有 `MochiScrollEdge.Default`；`MochiScrollEdgeSide`、`MochiScrollEdgeLevel`、mochi-ios 的 `IosScrollEdge` 已删除。
+- `MochiMaterials.scrollEdge` and `mochiGlassMaterials(scrollEdge)` default to `MochiScrollEdge.Default` (previously null). With null or on Android 12 and below there is no blur and the bar background is nearly opaque (0.94), with the same hard edge and hairline. Bottom bars (`mochiScrollEdgeFade(bottom = true)`) are only a page-background gradient.
+  `MochiMaterials.scrollEdge`、`mochiGlassMaterials(scrollEdge)` 默认改为 `MochiScrollEdge.Default`（以前是 null）。null 或 Android 12 及以下栏下不模糊，底色 0.94 几乎不透明，同样硬边加细线。底栏（`mochiScrollEdgeFade(bottom = true)`）只是页面底色的渐变遮罩。
+- `mochiFadeMask` / `mochiScrollFadeMask` only fade and no longer blur progressively in the iOS appearance; use the new `Modifier.mochiProgressiveBlur` where you want that.
+  `mochiFadeMask` / `mochiScrollFadeMask` 只渐隐，不再在 iOS 外观下自动渐进模糊；需要时改用新增的 `Modifier.mochiProgressiveBlur`。
+- Removed `MochiPeerTransition`, `MochiPeerTransitionSpec` and `MochiPeerTransitionStyle`. `MochiTabScaffold` still provides depth transitions and swipe between tabs.
+  移除 `MochiPeerTransition`、`MochiPeerTransitionSpec` 和 `MochiPeerTransitionStyle`。`MochiTabScaffold` 继续提供标签页景深切换与左右滑动切换。
+
+### Liquid glass (Beta) / 液态玻璃（Beta）
+
+- New `MochiGlass(style, tint, adaptive, spacing, fallback)`: an AGSL port of the liquid.refract.im WebGL liquid glass (supercircle SDF with smooth union, 13-tap blur pyramid, inner and outer refraction, backdrop filter, face matrix, edge bleed, drop and ring shadows, key/fill and diffuse highlights, tint, press matrix and glow, adaptive light/dark). Parameters follow the glass size; styles `MochiGlassStyle.Regular` / `Thick`, presets `MochiGlassDefaults.Regular`, `Thick`, `TintedBlue`. `LocalMochiGlassDark` gives the shade on the glass. Full effect on Android 13+, system blur with the face matrix on Android 12, a solid color below. See [Theme › Materials](docs/guide/theme.md).
+  新增 `MochiGlass(style, tint, adaptive, spacing, fallback)`：liquid.refract.im 的 WebGL 液态玻璃的 AGSL 移植（超圆距离场和光滑并集、13 点模糊金字塔、内外折射、背景滤镜、面色矩阵、边缘渗色、投影和环形阴影、key/fill 和漫反射高光、染色、按压矩阵和光晕、自适应明暗）。参数随尺寸变化；样式 `MochiGlassStyle.Regular` / `Thick`，预设 `MochiGlassDefaults.Regular`、`Thick`、`TintedBlue`。`LocalMochiGlassDark` 给出玻璃上的明暗。Android 13+ 完整效果，Android 12 是系统模糊加面色矩阵，更低画纯色。见 [主题 › 材质](docs/zh_CN/guide/theme.md)。
+- `mochiGlassMaterials(glass, menu, scrollEdge)`: bars, controls and sheets use `glass`, menus and alerts the denser `menu` (`Thick` by default).
+  `mochiGlassMaterials(glass, menu, scrollEdge)`：栏、控件、面板用 `glass`，选择列表和警告框用更实的 `menu`（默认 `Thick`）。
+- New `MochiGlassGroup` / `rememberMochiGlassGroupState` / `Modifier.mochiGlassItem`: a glass container with sprung pieces, `bloom` (recorded SwiftUI glassEffectID trajectories with content blur), `pop`, `appear` / `hide` and `press`; `MochiGlassSpring` replaces the default springs per item.
+  新增 `MochiGlassGroup` / `rememberMochiGlassGroupState` / `Modifier.mochiGlassItem`：玻璃容器，块的位置尺寸有弹簧，`bloom`（录下的 SwiftUI glassEffectID 轨迹，带内容模糊）、`pop`、`appear` / `hide`、`press`；`MochiGlassSpring` 可以逐块换弹簧。
+- `MochiGlassContent.label / secondary / separator(dark)`: text colors on glass (black 86% / 50% / 10% on light glass, white 94% / 58% / 14% on dark glass). Untinted glass provides `label` as `LocalContentColor`. Menus, alerts and sheets follow the theme shade instead of flipping with the backdrop; glass menus drop the extra metaball shadow.
+  `MochiGlassContent.label / secondary / separator(dark)`：玻璃上的字色（浅玻璃黑 86% / 50% / 10%，深玻璃白 94% / 58% / 14%）。没染色的玻璃把 `label` 作为 `LocalContentColor`。菜单、警告框、面板跟主题明暗，不再按背后亮度翻转；玻璃菜单去掉多叠的融球阴影。
+- Liquid glass is labeled Beta: its look, performance and API may change in minor releases. Blur is not affected.
+  液态玻璃标为 Beta：外观、性能和 API 可能在小版本里调整。模糊不受影响。
+
+### New / 新增
+
+- `MochiMotionTokens` (Page, Present, Pop, Control, Settle, Bounce, PressDown / PressRelease, Fade / FadeOut) and `MochiTransition` / `ProvideMochiTransition`. Library components pick springs from these tiers instead of hard-coding parameters. The design principles add a Choreography section.
+  编排档位 `MochiMotionTokens`（Page、Present、Pop、Control、Settle、Bounce、PressDown / PressRelease、Fade / FadeOut）和 `MochiTransition` / `ProvideMochiTransition`。库内组件从档位取弹簧，不再手写参数。设计规范新增「编排」一节。
+- `LocalMochiReduceMotion` / `mochiReduceMotion()`: content transitions, streaming text, menus and popovers settle at once when the app asks for reduced motion.
+  `LocalMochiReduceMotion` / `mochiReduceMotion()`：应用要求减弱动态效果时，内容变换、流式文字、菜单和弹出框直接到位。
+- `MochiFlyInText` for streaming text (speech transcripts, streamed answers): new characters fly in like a soft paper strip and land with a small jelly bounce, replaced ones back away and fade; optional `motionBlur`.
+  `MochiFlyInText`，给流式文字用（语音转写、逐字吐出的回答）：新字像软纸带一样飞进来、落定时带一点果冻回弹，被换掉的字退开淡出；可选 `motionBlur`。
+- `MochiBlurTransitions.Depth` and `Subtle` (many pieces of text changing together as the user types); `MochiBlurTransition` gains `exitScale`.
+  `MochiBlurTransitions.Depth` 和 `Subtle`（一屏里很多文字跟着打字一起换）；`MochiBlurTransition` 新增 `exitScale`。
+- `MochiSheetScaffold(header, …)`: the header floats over the content, which scrolls underneath with the same even blur, translucent sheet background and hairline as the top bar. `MochiColorPicker` uses it. See [Sheet](docs/components/sheet.md).
+  `MochiSheetScaffold(header, …)`：头部浮在正文上，正文从下面滚过，滚动后头部是和顶栏同一套的均匀模糊、半透明底色和细线。`MochiColorPicker` 已改用它。见 [底部面板](docs/zh_CN/components/sheet.md)。
+- `Modifier.mochiProgressiveBlur(edges, blur, amount)` (Android 13+): a blur that grows toward the edge; no library bar uses it.
+  `Modifier.mochiProgressiveBlur(edges, blur, amount)`（Android 13+）：越靠边越糊的模糊；库里的栏不用它。
+- `MochiRadialMenu`, `MochiDownloadButton` (App Store style), and `MochiNavSpec.sourceScrim` for one-shot transitions (black 36% light / 60% dark).
+  新增 `MochiRadialMenu`、`MochiDownloadButton`（App Store 式），一镜到底的背景压暗 `MochiNavSpec.sourceScrim`（浅色 36%、深色 60% 黑）。
+- `MochiDropdown(buttonCornerRadius)` (capsule by default) so the button can match neighbouring rounded rectangles; `MochiDropdownBehavior.liquidCover` (default true): set false to keep the detached menu style on glass, as `MochiListPickerRow` does.
+  `MochiDropdown(buttonCornerRadius)`（默认胶囊），按钮可以和旁边的圆角方块同形；`MochiDropdownBehavior.liquidCover`（默认 true）：设为 false 时玻璃主题下也保持分离式菜单，`MochiListPickerRow` 就是这样。
+
+### Changes / 改动
+
+- `MochiDialog` buttons: press any button and slide between them to select, release to confirm; sliding out cancels. Buttons and the card no longer deform with the finger.
+  `MochiDialog` 底部按钮改为滑选：按住任一按钮后在按钮间滑动选择，松手确认，滑出按钮区松手取消。按钮和卡片不再跟手形变。
+- `MochiTitleBarDefaults.Height` is 50dp (was 56dp) and `ContentLift` 3dp (was 6dp): the bar is 6dp shorter while buttons and title stay at the same place below the status bar.
+  `MochiTitleBarDefaults.Height` 改为 50dp（原 56dp），`ContentLift` 改为 3dp（原 6dp）：顶栏矮 6dp，按钮和标题离状态栏的位置不变。
+- `MochiShadows.floating` is darker and shared by menus, popovers, alerts and the sidebar; dropdown, context menu and popover shadows only appear as they open, never on the held entry. Solid selection menus use a white background in light mode.
+  `MochiShadows.floating` 加深，菜单、气泡、弹窗、侧边栏共用；下拉菜单、上下文菜单、气泡的阴影只跟着展开出现，按住的入口不带影子。浅色模式下纯色选择列表用白底。
+- The iOS and Nothing appearances default to Mochi typography.
+  iOS 和 Nothing 外观默认使用 Mochi 的字体与字重。
+
+### Fixes / 修复
+
+- Choreography: `MochiSheet` follows the keyboard and fling-to-close keeps the finger's velocity; focused fields scroll together with the keyboard; tab switches move the lens and the page together; one-shot transitions cross-fade on a short clock when closing; large titles snap during the fling; reversing a page transition keeps its velocity; dialog cards, menu dimming and the search bar's cancel button fade on short slices; menus and popovers wait for the first frame; flinging a toast away keeps its velocity.
+  组件配合：`MochiSheet` 跟随键盘，甩动关闭接手指速度；输入框聚焦时和键盘同时滚动；切标签时透镜和页面同时起步；一镜到底关闭时交叉淡化改用独立短时钟；大标题在惯性阶段吸附；页面转场中途掉头保留速度；对话框卡片、菜单压暗、搜索栏取消按钮改用短时淡入淡出；菜单和弹出框等首帧排好再动；Toast 甩走接手指速度。
+- Selection menus: the entry capsule keeps its rounded corners through the whole open / close morph instead of squaring off and looking clipped (most visible with solid menus).
+  选择列表：展开、收起变形全程入口保持胶囊圆角，不再变方、看起来像被裁切（纯色最明显）。
+- Lazy list sections (`mochiListSection`) no longer show missing rows for a few frames when their data arrives during a page transition.
+  懒加载分组（`mochiListSection`）在页面转场途中数据到达时，不再有几帧行是空的。
+- Menu overlays no longer stretch a wrap-content window (such as an input method window) to full screen.
+  菜单浮层不再把按内容收高的窗口（比如输入法窗口）撑成整屏。
+- Dialog input pauses caret drawing while the dialog moves. Side pushes keep a page-local G2 clip; one-shot transitions record the moving page only while a visible glass bar samples it.
+  弹窗形变期间暂停绘制输入光标。侧推保留页面坐标里的 G2 裁切；一镜到底只在可见的玻璃栏需要取样时录制变形中的页面。
+
+### Demo and build / 演示与构建
+
+- Demo: new pages for avatars, calendar, carousel, color picker, gauges, index bar, list editing, pull to refresh and toolbars; Theme › Materials switches liquid glass (with a Beta warning), picks a preset and opens a showcase of glass scenes; the Vibrancy page is a side-by-side comparison on one photo (the stock video and portrait photos are removed); onboarding can be reopened from the Theme tab.
+  演示：新增头像、日历、轮播、颜色选择、仪表、字母索引、列表编辑、下拉刷新、工具栏页面；主题 › 材质里开关液态玻璃（开启前有 Beta 提示）、选预设、进入玻璃场景展示；混合字页改为同一张照片上的左右对照（去掉素材视频和竖版照片）；引导可从「主题」页重新打开。
+- Build: public API snapshots (`<module>/api/*.api`, binary-compatibility-validator) checked by CI; the publish workflow requires a changelog section for the version and attaches the demo APK to a GitHub release.
+  构建：公开 API 快照（`<模块>/api/*.api`，binary-compatibility-validator），CI 检查；发布工作流要求更新日志里有对应版本的段落，并把演示 APK 附到 GitHub Release。
+
+## 0.2.0 — 2026-10-27
+
+### Maven Central, shadow levels, selection cards / Maven Central、阴影档位、选择卡片
+
+- **Breaking (coordinates):** the library is published to Maven Central as `io.github.feice11:mochi-compose`, together with `mochi-icons`, `mochi-ios` and `mochi-nothing` (the two appearance modules were not published before). No extra repository is needed. Package names stay `ui.feice.mochi`. Old 0.1.x versions remain on JitPack.
+  **不兼容（坐标）：** 库改发 Maven Central，坐标 `io.github.feice11:mochi-compose`，`mochi-icons`、`mochi-ios`、`mochi-nothing` 一起发（两个外观模块以前没发布）。不用再加仓库。包名仍是 `ui.feice.mochi`。0.1.x 旧版本留在 JitPack。
+- `MochiTheme(shadows = …)` and `MochiTheme.shadows`: a shadow level table (`MochiShadows`: `contact`, `contactPressed`, `low`, `raised`, `lifted`, `floating`, `rest`). Thumbs, the segmented indicator, step slider, tab bar, index bar, toasts, menus, popovers, alerts and the sidebar pick a level instead of carrying their own numbers; swap one level or use `MochiShadows.None` for a flat look. `MochiShadowLevel.resolve(density, dark, visibility)` and `lerp` for your own components. `MochiMetaballShadow.elevated` stays and uses the same table. Toasts move from 0.5 to the `lifted` level (0.6), and the segmented indicator shares the thumbs' contact shadow; both changes are within a pixel or two.
+  `MochiTheme(shadows = …)`、`MochiTheme.shadows`：阴影档位表（`MochiShadows`：`contact`、`contactPressed`、`low`、`raised`、`lifted`、`floating`、`rest`）。拇指、分段选中块、步进滑条、标签栏、索引条、提示条、菜单、气泡、警告框、侧边栏都改成选档位，不再各带一套数值；可以换掉某一档，或者用 `MochiShadows.None` 全平。自己写组件用 `MochiShadowLevel.resolve(density, dark, visibility)` 和 `lerp`。`MochiMetaballShadow.elevated` 保留，背后是同一张表。提示条从 0.5 改用 `lifted` 档（0.6），分段选中块和拇指共用接触影，差别都在一两个像素内。
+- `MochiSelectFrame`, `MochiSelectionCheck`, `MochiMiniature` (`basic`) and `MochiPrerendered` (`utils`): pick-one cards with a scaled-down live preview, moved from the demo's onboarding into the library. See [Selection cards and miniatures](docs/components/select-frame.md).
+  `MochiSelectFrame`、`MochiSelectionCheck`、`MochiMiniature`（`basic`）和 `MochiPrerendered`（`utils`）：带缩小实时预览的单选卡片，从示例的引导页沉到库里。见 [选择卡片与缩小预览](docs/zh_CN/components/select-frame.md)。
+- `MochiThemeRevealState?.revealOrChange`, `.revealIfShadeChanges` and `.crossfadeOrChange`, plus `ColorSchemeMode.isDark(systemDark)`: the usual settings-page cases of the theme reveal (null state, reveal only when light/dark flips, style crossfade).
+  `MochiThemeRevealState?.revealOrChange`、`.revealIfShadeChanges`、`.crossfadeOrChange` 和 `ColorSchemeMode.isDark(systemDark)`：设置页里主题揭开的常见用法（状态可能是 null、深浅变了才揭开、换风格交叉淡化）。
+- List rows, menus and selection checks share one check glyph; the menu check is slightly larger and matches the list one.
+  列表行、菜单和勾选点共用一个对勾字形；菜单的对勾略大一点，和列表的一致。
+- Internal: `MochiList`, `MochiNavHost`, `MochiTabBar`, `MochiGlassTabBar` and the glass pipeline are split into sibling files (row and slider rows, transition geometry, swipe back, edge shadow, tab bar state, cells and accessory, glass shaders). No public API changed.
+  内部：`MochiList`、`MochiNavHost`、`MochiTabBar`、`MochiGlassTabBar` 和玻璃管线拆成同包的几个文件（行和滑块行、转场几何、侧滑返回、边缘阴影、标签栏状态、单元格和附件条、玻璃着色器）。公开 API 不变。
+- Build: screenshot tests (Robolectric + Roborazzi) for the main controls, lists and shadows in light and dark; CI runs unit and screenshot tests for all library modules and compiles the device tests, which compile again.
+  构建：主要控件、列表和阴影的浅色、深色截图测试（Robolectric + Roborazzi）；CI 跑所有库模块的单元测试和截图测试，并编译设备测试（设备测试已修好，能编译了）。
+- Build: `spotlessCheck` passes again (it already failed on the last pushed commit): ktlint lints fixed (internal composables take `modifier` after their required parameters, intended slot reuse and theme-level locals are suppressed with a reason), formatting applied, and the local `artifacts/` folder is excluded from the check.
+  构建：`spotlessCheck` 重新通过（上一次推送的提交上就已经失败）：修掉 ktlint 报的问题（内部 composable 的 `modifier` 挪到必填参数后面，有意的插槽复用和主题级 CompositionLocal 加了带原因的 Suppress），套用格式，本地的 `artifacts/` 不再参与检查。
+
+### Glass is chosen by button style / 按钮玻璃由样式决定
+
+- **Breaking:** `Filled` / `Tonal` buttons in page content no longer turn into glass when the theme has liquid glass; they always stay solid, so a solid orange button works under a glass theme. Ask for glass with the new `MochiButtonStyle.ProminentGlass` / `Glass` (plus the existing `ProminentClearGlass` / `ClearGlass`); without glass in the theme they fall back to `Filled` / `Tonal`. `MochiButtonStyle.isGlass` and `.solid` describe this. Bar buttons, menus, sheets and alerts still follow the theme. Button groups can mix solid and glass styles.
+  **不兼容：** 主题开了液态玻璃时，正文里的 `Filled` / `Tonal` 按钮不再自动变成玻璃，始终是纯色，玻璃主题下也能用纯色的橙色按钮。要玻璃写新的 `MochiButtonStyle.ProminentGlass` / `Glass`（以及原有的 `ProminentClearGlass` / `ClearGlass`），主题没有玻璃时退回 `Filled` / `Tonal`。`MochiButtonStyle.isGlass`、`.solid` 描述这条规则。栏里的按钮、菜单、面板、弹窗仍跟主题。按钮组里纯色和玻璃样式可以混排。
+- `MochiMaterialsScope(materials) { … }` swaps the materials for one region without resetting colors or type (for example no glass on a page with a WebView).
+  `MochiMaterialsScope(materials) { … }`：只给一块区域换材质，不重设配色和字体（比如带 WebView 的页面整块不用玻璃）。
+- `MochiGlassBlobs`: several rounded rectangles drawn as one fusing surface (glass with the theme's glass, otherwise solid with metaball necks), for morphing transitions. During shared top-bar transitions with `windowGlass = false`, glass buttons sample their own page and stay glass. `MochiListPickerRow(leadingStyle = …)`.
+  `MochiGlassBlobs`：几块圆角矩形画成一块会融合的表面（主题有玻璃时是玻璃，没有时是带融球颈的纯色），给形变转场用。`windowGlass = false` 时共享顶栏转场里的玻璃按钮取样自己所在页，仍是玻璃。`MochiListPickerRow(leadingStyle = …)`。
+- Internal: every component asks one resolver which glass its role uses, the overlay/bar/page/window backdrops travel in one internal holder, and the render engine moved to `effect.glass.engine`. No public API changed apart from the items above.
+  内部：所有组件按角色向同一个函数要玻璃，浮层、栏、页面、窗口几份背景来源合成一个内部对象传递，渲染引擎移到 `effect.glass.engine`。除上面几条外公开 API 不变。
+- iOS 26 glass has a clear and a solid level: `iosMaterials` gives menus and sheets the solid level (`IosGlass26.SolidTint`, the right end of the slider); bars, buttons and alerts keep following `glassTint`.
+  iOS 26 玻璃分「透」「实」两档：`iosMaterials` 给菜单和面板用「实」（`IosGlass26.SolidTint`，滑条最右），栏、按钮、警告框仍跟 `glassTint`。
+- iOS 27 glass is shelved until the iOS 26 glass is finished; it stays available as is.
+  iOS 27 玻璃搁置，等 iOS 26 玻璃完善后再做；现有实现保留可用。
+- Softer shadows: `MochiMetaballShadow.elevated` (menus, popovers, tab bar, sidebar, index bar, slider thumb) drops the contact layer and keeps one faint ambient layer; the glass outer shadow is inset 6dp with 22dp softness and is lighter on light glass, so no hard band hugs the edge.
+  阴影调软：`MochiMetaballShadow.elevated`（菜单、气泡、标签栏、侧边栏、索引条、滑块拇指）去掉贴边的接触影，只留一层淡的环境影；玻璃外阴影内缩 6dp、软化 22dp、浅色更淡，边上不再有一圈硬影。
+- Shadows reworked again so they read light and diffuse: `MochiMetaballShadow` gains `ambientInset`, and `elevated` is now an inset, widely blurred, faint ambient layer (10–28dp blur, lighter in dark mode) plus a very soft contact layer. All shadow shaders dither against 8-bit banding. Alerts and toasts use this shadow instead of the platform elevation shadow, the segmented control's offset solid shadow is a blurred one, thumb shadows are wider and lighter, the reorder lift shadow keeps 40% of the platform spot shadow, and the push-page edge shadow follows a smooth curve instead of a kinked gradient.
+  阴影再调：轻、散，不压一圈。`MochiMetaballShadow` 加 `ambientInset`，`elevated` 改成往里收、大半径（10–28dp）的淡环境影加很软的接触影，深色也减轻；所有阴影着色器加抖动消 8bit 色带。警告框、提示条换掉系统 elevation 阴影改用这套；分段控件选中块的错位实影改成模糊影；拇指阴影更散更淡；拖动排序的系统底影压到四成；侧推页边缘阴影改成平滑曲线，没有折痕。
+- Internal: the menu engine moved to `basic.menu` and the drawing parts shared by several controls to `basic.parts`; CONTRIBUTING documents the full project layout and where new files go. No public API changed.
+  内部：菜单引擎移到 `basic.menu`，几个控件共用的绘制零件移到 `basic.parts`；CONTRIBUTING 写全了工程结构和新文件放哪。公开 API 不变。
+
+### Glass in transitions / 过渡里的玻璃
+
+- `MochiBlurTransition(overflow = …)` and `Modifier.mochiBlur(overflow = …)`: how far the content draws outside its bounds. Blur and fade layers keep that margin, so the outer shadow of glass is no longer cut into a sharp rectangle while a bar collapses, expands or fades. `mochiGlassOverflow()` returns it for the current theme's glass (0 without glass).
+  `MochiBlurTransition(overflow = …)`、`Modifier.mochiBlur(overflow = …)`：内容画出自己边界的距离。模糊、淡入淡出的图层按它留边，栏收起、展开、淡出时玻璃的外阴影不再被切成直角矩形。`mochiGlassOverflow()` 给出当前主题玻璃的这个距离（没有玻璃时是 0）。
+- iOS light glass (`IosGlass26.FixedLight`) is brighter and keeps more color: about 0.96 over white instead of 0.92, saturation 1.35 instead of 1.25. Over white pages the bar used to read as a gray slab. The worst-case icon contrast (over black) is unchanged.
+  iOS 浅色玻璃（`IosGlass26.FixedLight`）更亮、颜色保留更多：白底上约 0.96（原来 0.92），饱和度 1.35（原来 1.25）。以前在白色网页上整条栏是一块灰。图标最差的对比度（黑底上）不变。
+
+### Text field / 输入框
+
+- `MochiTextField(selectAllOnFocus = true)` selects all text when it gains focus, so typing replaces it (Safari's address bar, rename fields).
+  `MochiTextField(selectAllOnFocus = true)`：获得焦点时全选，一输入就整段换掉（Safari 的地址栏、改名框）。
+
+### Segmented control / 分段选择器
+
+- The `MochiSegmentedControl` track is opaque by default (`MochiSegmentedDefaults.trackColor()`: the system fill composited over the grouped background, or over the card color in dark mode). It used to be a translucent fill that let cards, sheets, screenshots and web content show through.
+  `MochiSegmentedControl` 的轨道默认不透明（`MochiSegmentedDefaults.trackColor()`：系统填充色叠到分组底色上，深色时叠到卡片色上）。以前是半透明的填充，会透出下面的卡片、面板、截图和网页。
+
+### Bar buttons / 栏按钮
+
+- `MochiBarIconDropdown`: a lone round bar button that opens a menu, same size and material as `MochiBarIconButton`.
+  `MochiBarIconDropdown`：栏里单独一个弹菜单的圆按钮，和 `MochiBarIconButton` 同尺寸、同材质。
+- A solid-color `MochiBarGroup` now opens `MochiBarGroupDropdownItem` menus from the whole capsule with a metaball neck (previously the menu grew from an invisible item with no neck).
+  纯色的 `MochiBarGroup` 里，`MochiBarGroupDropdownItem` 的菜单改为从整个胶囊长出来、带融球颈（以前从透明的那一格长出来，看不到融球）。
+- Disabled bar buttons (`MochiButtonDefaults.barColors()`) keep their background and only dim the icon or text; previously the background turned into a translucent fill and no longer matched the buttons and search field next to it.
+  禁用的栏按钮（`MochiButtonDefaults.barColors()`）保留底色，只把图标、文字变淡；以前底色变成半透明的填充，和同一排的按钮、搜索框对不上。
+- `MochiNavHost(windowGlass = false)`: stop recording the page for overlay glass, for pages with a WebView (sampling a WebView into glass crashes the render thread on Vulkan devices). Menus and sheets stay glass by sampling `LocalMochiBackdrop` or the scaffold's recorded content where they were opened.
+  `MochiNavHost(windowGlass = false)`：不把整页录给浮层的玻璃，页面里有 WebView 时用（WebView 被玻璃取样，Vulkan 渲染的机器上渲染线程会崩溃）。菜单、面板改为取样打开处的 `LocalMochiBackdrop` 或脚手架录的正文，仍是玻璃。
+- Overlays (menus, alerts, sheets) no longer pass the page's `LocalMochiBackdrop` to their content: buttons in a sheet header used to refract the page hidden under the sheet.
+  浮层（菜单、警告框、面板）不再把页面的 `LocalMochiBackdrop` 传给里面的内容：以前面板头部的按钮会折射被面板盖住的页面。
+- `LocalMochiGlassShadow`: scales the outer shadow of glass below it (read at draw time). Title bars follow their background fade, so bar buttons have no shadow while content rests at the top and the shadow fades in as content scrolls under the bar. Body glass buttons and chips, sheet header buttons and the search field under a large title draw no outer shadow.
+  `LocalMochiGlassShadow`：下面玻璃外阴影的强度（绘制时读取）。顶栏跟着背景渐隐进度：内容停在顶部时栏按钮没有阴影，内容滚进栏下面时阴影渐渐出来。正文的玻璃按钮和芯片、面板标题行的按钮、大标题下的搜索栏不画外阴影。
+- Without a material, `MochiGlassSurface` uses the bar button color instead of `surfaceContainer`, so a search field and the bar buttons next to it share one solid color.
+  没有材质时 `MochiGlassSurface` 改用栏按钮的颜色（原来是 `surfaceContainer`），同一排的搜索框和栏按钮纯色时一致。
+
+### Liquid glass is a long-term beta / 液态玻璃标为长期 Beta
+
+- Liquid glass (`MochiGlass` and the glass materials) may change its look, performance and API in minor releases. Blur is not affected.
+- 液态玻璃（`MochiGlass` 及各处玻璃材质）的外观、性能和 API 可能在小版本里调整，不保证兼容；模糊效果不受影响。
+
+### Materials for every appearance / 材质对所有外观开放
+
+- `MochiTheme(materials = …)`: liquid glass and scroll-edge blur are independent switches usable with any colors; `iosMaterials(isDark, glass, blur, themeAccent)` and `MochiIosTheme(glass, blur)`. `MochiNothingTheme(materials = …)`.
+  `MochiTheme(materials = …)`：液态玻璃、滚动边缘模糊是两个独立开关，任何配色都能用；`iosMaterials(isDark, glass, blur, themeAccent)`、`MochiIosTheme(glass, blur)`、`MochiNothingTheme(materials = …)`。
+- The glass tab bar supports every layout: icon only, selected label only, collapse on scroll, search and accessory (both glass too). `MochiTabScaffold` collapses glass bars as well.
+  玻璃标签栏支持所有布局：只有图标、只在选中项显示标签、滚动收起、搜索和附件条（两者也是玻璃）；`MochiTabScaffold` 的玻璃标签栏同样滚动收起。
+- `MochiControlPalette.tabSelected`: the tab bar's default selected color follows the appearance (red for Nothing; primary on glass).
+  `MochiControlPalette.tabSelected`：标签栏默认选中色跟外观走（Nothing 红色；玻璃栏用 primary）。
+- `MochiMaterials.control / menu / alert / sheet`: glass for bar buttons, the back button, bar search fields, menus, popovers and alerts (sheets too: glass at medium height, opaque at full screen); `MochiGlassSurface` with iOS's press glow; `rememberMochiBarBackdrop()` and `MochiTitleBar(backdrop = …)`; `IosGlass27.menu / alert`.
+  `MochiMaterials.control / menu / alert / sheet`：栏按钮、返回按钮、栏里的搜索框、菜单、气泡、警告框可以是玻璃、面板（半屏是玻璃、全屏不透明）；`MochiGlassSurface` 带 iOS 的按下光斑；`rememberMochiBarBackdrop()`、`MochiTitleBar(backdrop = …)`；`IosGlass27.menu / alert`。
+- With menu glass on, `MochiDropdown` and `MochiContextMenu` use the iOS 27 glass menu layout (values read from UIKit) and, by default, `MochiMotions.Ios27Menu` (native AnimationKit springs); the menu is glass from the button onward, reshapes live with the panel, lenses while it moves, and shrinks back into the button.
+  开了菜单玻璃后，`MochiDropdown`、`MochiContextMenu` 换成 iOS 27 玻璃菜单的排版（读自 UIKit 的数值），默认动画是 `MochiMotions.Ios27Menu`（AnimationKit 的原生弹簧）；从按钮开始就是玻璃，跟着面板实时变形，开合途中有透镜，收起缩回按钮。
+- `MochiBarGroupDropdownItem`: an item in `MochiBarGroup` that opens a menu; pressing it dims its icon; with menu glass on the whole group morphs into the menu.
+  `MochiBarGroupDropdownItem`：`MochiBarGroup` 里弹菜单的一项；按下时图标变暗；开了菜单玻璃时整个组变形成菜单。
+- With control glass on, `MochiButton` / `MochiIconButton` with default colors become iOS glass buttons in page content (filled → prominentGlass, tonal → glass); the back button with a history menu and dropdown buttons in bars are glass too.
+  开了控件玻璃时，正文里用默认配色的 `MochiButton` / `MochiIconButton` 画成 iOS 的玻璃按钮（填充 → prominentGlass、色调 → glass）；带历史菜单的返回按钮和栏里的下拉按钮也是玻璃。
+- A press that starts on a button (`MochiButton` and friends, `MochiHoldButton`) now owns the whole drag; parent scrolling no longer takes over.
+  在按钮（`MochiButton` 等、`MochiHoldButton`）上按下后整下拖动都归按钮，外层滚动不再接手。
+- Glass buttons press and drag with iOS's `_UIFlexInteraction` values (lift, stretch, springs, reverse engineered); glass buttons in page content are not recomputed while scrolling.
+  玻璃按钮的按下放大、拖动形变和弹簧换成 iOS `_UIFlexInteraction` 的逆向数值；正文里的玻璃按钮滚动时不再重算。
+- `MochiButtonStyle.ClearGlass / ProminentClearGlass` and `MochiMaterials.clear` (`IosGlass.clear`, iOS 26 native .clear values); buttons with custom colors and buttons in `MochiButtonGroup` are glass too, and a pressed group button fuses with its neighbors in glass.
+  `MochiButtonStyle.ClearGlass / ProminentClearGlass` 和 `MochiMaterials.clear`（`IosGlass.clear`，iOS 26 .clear 的原生值）；自定义配色的按钮、`MochiButtonGroup` 里的按钮也画成玻璃，组里按下的按钮和邻居用玻璃融在一起。
+- Glass rendering rewritten: each glass surface is four render nodes (sampling, blur, face, finish) instead of more than ten, and the blur lanes run as one horizontal and one vertical shader pass with the system blur's algorithm. The automatic downsampling and refresh-rate controller is removed (fixed at 3×); the tab bar samples its backdrop every 100 ms instead of 50 ms. Edge bleed (`bleed…`) is no longer drawn; no built-in recipe used it.
+  玻璃渲染重写：每块玻璃从十几个渲染节点减到四个（取样、模糊、面色、收尾），几路模糊合成横、竖各一遍着色器，算法和系统模糊一样。去掉按帧耗时自动调降采样和降刷新率（固定 3 倍）；标签栏取背后颜色从 50ms 一次改成 100ms 一次。边缘泄色（`bleed…`）不再绘制，内置配方都没用到。
+- `LocalMochiIconDraw`: icons in `MochiDialog`'s icon slot draw themselves in stroke by stroke (`MochiIonicon` reads it).
+  `LocalMochiIconDraw`：`MochiDialog` 图标位里的图标一笔一笔描绘出场（`MochiIonicon` 自动读它）。
+- Removed: the Nothing dot-matrix icons (`NothingIcons`, `MochiNothingTheme(iconProvider)`); the Nothing appearance uses Mochi's icons. Fonts are unchanged.
+  移除：Nothing 点阵图标（`NothingIcons`、`MochiNothingTheme(iconProvider)`），Nothing 外观沿用 Mochi 的图标；字体不变。
+
+### Renamed from GooMenu / 从 GooMenu 改名
+
+- Package `io.github.goomenu` → `ui.feice.mochi`; modules `goo-ui` → `mochi-compose`, `goo-nothing` → `mochi-nothing`.
+  包名 `io.github.goomenu` → `ui.feice.mochi`；模块 `goo-ui` → `mochi-compose`、`goo-nothing` → `mochi-nothing`。
+- Every `Goo` / `goo` prefix became `Mochi` / `mochi` (e.g. `GooTheme` → `MochiTheme`, `Modifier.gooPressGlow` → `Modifier.mochiPressGlow`).
+  所有 `Goo` / `goo` 前缀改成 `Mochi` / `mochi`（如 `GooTheme` → `MochiTheme`、`Modifier.gooPressGlow` → `Modifier.mochiPressGlow`）。
+- The dropdown `gooRadius` became `fuseRadius`, matching other components.
+  下拉菜单的 `gooRadius` 改成和其他组件一致的 `fuseRadius`。
+- No aliases for the old names are kept; replace them wholesale when upgrading.
+  没有保留旧名字的别名，升级时整体替换即可。

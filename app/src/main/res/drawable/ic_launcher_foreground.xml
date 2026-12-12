@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Base ZeroTier Ring ("0") in vibrant brand amber-gold -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,45.8A11.4,11.4 0,1 1,54 68.6A11.4,11.4 0,1 1,54 45.8Z"
+        android:strokeWidth="5.4">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="65.4"
+                android:endY="68.6"
+                android:startX="42.6"
+                android:startY="45.8"
+                android:type="linear">
+                <item
+                    android:color="#FFF7A618"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FFE07E00"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- ZeroTier T-bar & vertical stem in Material You deep warm tonal umber -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M36,35.5L72,35.5M54,35.5L54,75.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="5.4">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="54"
+                android:endY="75.5"
+                android:startX="54"
+                android:startY="35.5"
+                android:type="linear">
+                <item
+                    android:color="#FF563000"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF3A1E00"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Material You translucent tonal overlap lens where the ring crosses the stem -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,45.8A11.4,11.4 0,1 1,54 68.6A11.4,11.4 0,1 1,54 45.8Z"
+        android:strokeAlpha="0.45"
+        android:strokeColor="#FFF59200"
+        android:strokeWidth="5.4" />
+</vector>

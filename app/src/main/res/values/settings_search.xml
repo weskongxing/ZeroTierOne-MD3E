@@ -1,0 +1,8 @@
+<resources>
+    <string name="settings_search_located">Search target</string>
+    <string name="settings_search_container_background">Container background images</string>
+    <string name="settings_search_large_background">Large container background image</string>
+    <string name="settings_search_item_background">Item background image</string>
+    <string name="settings_search_prerequisite">To find %1$s, check %2$s first. It is hidden in the current configuration.</string>
+    <string name="settings_search_unavailable">%1$s is unavailable in the current mode or configuration.</string>
+</resources>

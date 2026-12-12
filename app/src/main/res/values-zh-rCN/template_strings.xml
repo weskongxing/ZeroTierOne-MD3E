@@ -1,0 +1,9 @@
+<resources>
+    <string name="template_tab_two">页面二</string>
+    <string name="template_tab_three">页面三</string>
+    <string name="template_version">版本 %1$s</string>
+    <string name="template_attribution">基于 Kotlin 和 Jetpack Compose 构建</string>
+    <string name="template_licenses">开源许可</string>
+    <string name="template_tab_swipe">标签页切换动画</string>
+    <string name="template_pane_reserved">预留给有列表与详情的页面。</string>
+</resources>

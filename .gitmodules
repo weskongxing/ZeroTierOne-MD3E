@@ -1,0 +1,4 @@
+[submodule "externals/ZeroTierOne"]
+	path = externals/ZeroTierOne
+	url = https://github.com/kaaass/ZeroTierOne.git
+	branch = jni/1.12.2

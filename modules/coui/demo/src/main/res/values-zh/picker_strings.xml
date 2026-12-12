@@ -1,0 +1,20 @@
+<resources>
+    <string name="picker_number_title">数字滚轮</string>
+    <string name="picker_type">类型</string>
+    <string name="picker_time_title">时间选择器</string>
+    <string name="picker_countdown_title">倒计时选择器</string>
+    <string name="picker_date_title">日期滚轮</string>
+    <string name="picker_calendar_title">月历选择器</string>
+    <string name="picker_inline">页面内选择</string>
+    <string name="picker_dialog">弹窗选择</string>
+    <string name="picker_open">选择</string>
+    <string name="picker_hour">时</string>
+    <string name="picker_minute">分</string>
+    <string name="picker_second">秒</string>
+    <string name="picker_year">年</string>
+    <string name="picker_month">月</string>
+    <string name="picker_day">日</string>
+    <string name="picker_confirm">确定</string>
+    <string name="picker_cancel">取消</string>
+    <string name="picker_title">选择器</string>
+</resources>

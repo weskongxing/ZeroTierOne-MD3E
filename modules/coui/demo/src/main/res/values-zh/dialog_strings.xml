@@ -1,0 +1,34 @@
+<resources>
+    <string name="dialog_title">弹窗</string>
+    <string name="dialog_bottom">底部确认弹窗</string>
+    <string name="dialog_center">居中确认弹窗</string>
+    <string name="dialog_long">长内容滚动</string>
+    <string name="dialog_three">三个操作</string>
+    <string name="dialog_action_rows">上方通栏，下方两个按钮</string>
+    <string name="dialog_disabled">禁用确认操作</string>
+    <string name="dialog_primary">主题色确认弹窗</string>
+    <string name="dialog_input">输入型弹窗：重命名设备</string>
+    <string name="dialog_single_choice">单选弹窗</string>
+    <string name="dialog_usb_title">USB 用于</string>
+    <string name="dialog_usb_charge">仅充电</string>
+    <string name="dialog_usb_files">传输文件 / Android Auto</string>
+    <string name="dialog_usb_photos">传输照片</string>
+    <string name="dialog_usb_tethering">USB 网络共享</string>
+    <string name="dialog_usb_midi">MIDI</string>
+    <string name="dialog_loading">加载弹窗</string>
+    <string name="dialog_loading_message">正在处理…</string>
+    <string name="dialog_device_name_initial">COUI Demo</string>
+    <string name="dialog_device_name_title">更改手机名称</string>
+    <string name="dialog_device_name_message">在使用蓝牙，WLAN 直连等操作时，都会看到你的手机名称</string>
+    <string name="dialog_input_clear">清除输入</string>
+    <string name="dialog_input_save">保存</string>
+    <string name="dialog_input_counter">%1$d/%2$d</string>
+    <string name="dialog_input_unsupported">不支持输入特殊字符</string>
+    <string name="dialog_material">弹窗背景材质</string>
+    <string name="dialog_material_unavailable">背景材质需要 Android 13 或更高版本。</string>
+    <string name="dialog_sample_title">是否应用当前设置？</string>
+    <string name="dialog_sample_message">请选择下方的操作。</string>
+    <string name="dialog_confirm">确定</string>
+    <string name="dialog_cancel">取消</string>
+    <string name="dialog_later">稍后</string>
+</resources>

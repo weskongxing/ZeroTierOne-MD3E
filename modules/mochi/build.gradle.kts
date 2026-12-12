@@ -1,0 +1,81 @@
+// Copyright 2026, mochi-compose contributors
+// SPDX-License-Identifier: Apache-2.0
+
+plugins {
+    alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.android.library) apply false
+    alias(libs.plugins.kotlin.android) apply false
+    alias(libs.plugins.kotlin.compose) apply false
+    alias(libs.plugins.roborazzi) apply false
+    alias(libs.plugins.maven.publish) apply false
+    alias(libs.plugins.spotless)
+    alias(libs.plugins.binary.compatibility.validator)
+}
+
+// 格式检查：ktlint + Compose 规则，所有源码文件带 Apache-2.0 许可头（和 miuix 一致）
+spotless {
+    val ktlintVersion = libs.versions.ktlint.get()
+    val composeRules = "io.nlopez.compose.rules:ktlint:${libs.versions.composeRules.get()}"
+    kotlin {
+        target("**/*.kt")
+        targetExclude("**/build/**", "spotless/**", "artifacts/**")
+        ktlint(ktlintVersion).customRuleSets(listOf(composeRules))
+        licenseHeaderFile(rootProject.file("spotless/copyright.kt"))
+    }
+    kotlinGradle {
+        target("**/*.kts")
+        targetExclude("**/build/**", "spotless/**", "artifacts/**")
+        ktlint(ktlintVersion)
+        // 许可头后面正文的第一行
+        licenseHeaderFile(rootProject.file("spotless/copyright.kts"), "^(plugins|import|pluginManagement|rootProject|@file)")
+    }
+}
+
+// 基线配置文件（baseline-prof.txt）：系统按它预先编译库和演示代码，刚装好时第一次出现的转场、模糊不必解释执行。
+// 打包工具不展开按包的通配，只认逐个类的规则，所以按编译产物生成。新增类以后跑一次：./gradlew updateBaselineProfiles
+tasks.register("updateBaselineProfiles") {
+    group = "build"
+    description = "按 release 编译产物重新生成 mochi-compose 和 example 的 baseline-prof.txt"
+    dependsOn(":mochi-compose:compileReleaseKotlin", ":example:compileReleaseKotlin")
+    val targets = listOf(
+        Triple(file("mochi-compose/build/tmp/kotlin-classes/release"), file("mochi-compose/src/main/baseline-prof.txt"), "ui/feice/mochi/"),
+        Triple(file("example/build/tmp/kotlin-classes/release"), file("example/src/main/baseline-prof.txt"), "ui/feice/mochi/demo/"),
+    )
+    doLast {
+        for ((classes, out, prefix) in targets) {
+            val names = classes.walkTopDown()
+                .filter { it.isFile && it.extension == "class" }
+                .map { it.relativeTo(classes).invariantSeparatorsPath.removeSuffix(".class") }
+                .filter { it.startsWith(prefix) }
+                .sorted()
+                .toList()
+            out.writeText(names.joinToString("") { "HSPL$it;->**(**)**\nL$it;\n" })
+            println("${out.path}: ${names.size} classes")
+        }
+    }
+}
+
+// Maven Central：四个库模块的坐标、POM 都在 gradle.properties（GROUP、POM_*）。
+// javadoc 发空包：AGP 自带的 javadoc 生成读不了依赖里 Java 17 的 sealed 类会失败，Central 只要求有这个 jar。
+// 有签名密钥（CI 发布时的 signingInMemoryKey）才签名，本地 publishToMavenLocal 不需要密钥
+subprojects {
+    plugins.withId("com.vanniktech.maven.publish") {
+        extensions.configure<com.vanniktech.maven.publish.MavenPublishBaseExtension> {
+            configure(
+                com.vanniktech.maven.publish.AndroidSingleVariantLibrary(
+                    javadocJar = com.vanniktech.maven.publish.JavadocJar.Empty(),
+                    sourcesJar = com.vanniktech.maven.publish.SourcesJar.Sources(),
+                    variant = "release",
+                ),
+            )
+            if (project.findProperty("signingInMemoryKey") != null) signAllPublications()
+        }
+    }
+}
+
+// 公开 API 快照：四个库模块根下的 api/<模块>.api 记着所有公开签名，apiCheck（check 会带上）和编译产物比对，
+// 改了公开 API 会失败。确认是有意的改动就跑 ./gradlew apiDump，把 .api 的 diff 和代码一起提交
+apiValidation {
+    // 键盘和输入法只在本地检出里有，不在就不能写进忽略列表（插件会报找不到项目）
+    ignoredProjects += listOf("example", "mochi-keyboard", "mochi-ime").filter { rootProject.findProject(":$it") != null }
+}

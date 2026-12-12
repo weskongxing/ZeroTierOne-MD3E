@@ -1,0 +1,232 @@
+// Copyright 2026, mochi-compose contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package ui.feice.mochi.starter
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import ui.feice.mochi.basic.MochiBarButton
+import ui.feice.mochi.basic.MochiBarGroup
+import ui.feice.mochi.basic.MochiBarGroupItem
+import ui.feice.mochi.basic.MochiBarIconButton
+import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.basic.MochiToastHost
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.basic.rememberMochiToastState
+import ui.feice.mochi.effect.content.MochiBlurCrossfade
+import ui.feice.mochi.effect.content.MochiBlurText
+import ui.feice.mochi.effect.content.MochiBlurVisibility
+import ui.feice.mochi.effect.content.MochiCounterText
+import ui.feice.mochi.effect.overscroll.ProvideMochiOverscroll
+import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListDefaults
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.MochiListStatusChip
+import ui.feice.mochi.navigation.MochiBackButton
+import ui.feice.mochi.navigation.MochiLazyLargeTitleScaffold
+import ui.feice.mochi.navigation.MochiNavHost
+import ui.feice.mochi.navigation.mochiNavSource
+import ui.feice.mochi.navigation.rememberMochiNavigator
+import ui.feice.mochi.theme.ColorSchemeMode
+import ui.feice.mochi.theme.MochiDefaults
+import ui.feice.mochi.theme.MochiTheme
+import ui.feice.mochi.theme.ThemeController
+import ui.feice.mochi.utils.mochiEnableEdgeToEdge
+
+/** Copy this file into an app and register this Activity; see the application-integration guide. */
+class MochiAppStarterActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        mochiEnableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        setContent { MochiAppStarter() }
+    }
+}
+
+private const val Home = "home"
+private const val ListRoute = "list"
+private const val Detail = "detail"
+private const val ListSource = "starter.list-card"
+
+// Keep the same semantic identifiers on both sides of the push, without route prefixes.
+private const val PrimaryAction = "starter.primary"
+private const val SecondaryAction = "starter.secondary"
+
+/** Three-page starter using only public Mochi APIs and AndroidX, with no demo helpers. */
+@Composable
+fun MochiAppStarter(modifier: Modifier = Modifier) {
+    val controller = remember { ThemeController(ColorSchemeMode.MonetSystem) }
+    MochiTheme(controller = controller) {
+        val nav = rememberMochiNavigator(Home)
+        val toast = rememberMochiToastState()
+        var visits by rememberSaveable { mutableLongStateOf(0L) }
+        var refreshes by rememberSaveable { mutableLongStateOf(0L) }
+        var editing by rememberSaveable { mutableStateOf(false) }
+        var expanded by rememberSaveable { mutableStateOf(false) }
+        var textAction by rememberSaveable { mutableStateOf(false) }
+        ProvideMochiOverscroll {
+            MochiNavHost(nav, modifier.fillMaxSize()) { route ->
+                val back: @Composable () -> Unit = { MochiBackButton(history = ::starterTitle) }
+                when (route) {
+                    Home -> MochiLazyLargeTitleScaffold(title = "首页") {
+                        item {
+                            MochiListCard(
+                                modifier = Modifier.mochiNavSource(
+                                    ListSource,
+                                    MochiListDefaults.SectionCorner,
+                                    MochiDefaults.groupedContainer(),
+                                ),
+                            ) {
+                                // 从卡片整页展开，返回时缩回原位
+                                MochiListRow(
+                                    "示例列表",
+                                    chevron = true,
+                                    onClick = { nav.push(ListRoute, from = ListSource) },
+                                )
+                            }
+                        }
+                    }
+
+                    ListRoute -> MochiLazyLargeTitleScaffold(
+                        title = "列表",
+                        navigationIcon = back,
+                        actions = {
+                            MochiBarGroup(navId = PrimaryAction) {
+                                MochiBarGroupItem(
+                                    onClick = { editing = !editing },
+                                    modifier = Modifier.semantics { contentDescription = if (editing) "完成编辑" else "编辑" },
+                                    navId = PrimaryAction,
+                                    contentKey = if (editing) StarterGlyph.Check else StarterGlyph.Edit,
+                                ) {
+                                    MochiBlurCrossfade(if (editing) StarterGlyph.Check else StarterGlyph.Edit) { glyph ->
+                                        StarterIcon(glyph)
+                                    }
+                                }
+                                MochiBarGroupItem(
+                                    onClick = { toast.show("已更新列表") },
+                                    modifier = Modifier.semantics { contentDescription = "更新列表" },
+                                    navId = SecondaryAction,
+                                    contentKey = StarterGlyph.Refresh,
+                                ) { StarterIcon(StarterGlyph.Refresh) }
+                            }
+                        },
+                        onRefresh = {
+                            // Local UI example only; replace with your repository's suspend reload operation.
+                            delay(450)
+                            refreshes++
+                        },
+                    ) {
+                        item {
+                            MochiBlurText(
+                                if (editing) "正在编辑" else "选择一项查看详情",
+                                modifier = Modifier.padding(horizontal = MochiListDefaults.TextRowPadding),
+                                style = MochiTheme.textStyles.bodyLarge,
+                            )
+                        }
+                        item {
+                            MochiListCard {
+                                // 侧推到详情，返回按钮和右侧操作在共享顶栏里变形
+                                MochiListRow(
+                                    "示例项目",
+                                    chevron = true,
+                                    status = { MochiListStatusChip("示例") },
+                                    onClick = {
+                                        visits++
+                                        nav.push(Detail)
+                                    },
+                                )
+                                MochiListRow("打开次数", trailing = { MochiCounterText(visits) })
+                                MochiListRow("刷新次数", trailing = { MochiCounterText(refreshes) })
+                                // Choose before pushing: the shared toolbar morphs into the selected variant.
+                                MochiListRow("详情使用文字按钮", trailing = { MochiSwitch(textAction, { textAction = it }) })
+                            }
+                        }
+                    }
+
+                    Detail -> MochiLazyLargeTitleScaffold(
+                        title = "详情",
+                        navigationIcon = back,
+                        actions = {
+                            // Both variants match the list group's primary content; shapes pair by position.
+                            if (textAction) {
+                                MochiBarButton("完成", onClick = {
+                                    toast.show("已保存")
+                                    nav.pop()
+                                }, navId = PrimaryAction)
+                            } else {
+                                MochiBarIconButton(
+                                    onClick = {
+                                        toast.show("已保存")
+                                        nav.pop()
+                                    },
+                                    modifier = Modifier.semantics { contentDescription = "完成" },
+                                    navId = PrimaryAction,
+                                    contentKey = StarterGlyph.Check,
+                                ) { StarterIcon(StarterGlyph.Check) }
+                            }
+                        },
+                    ) {
+                        item {
+                            MochiListCard {
+                                MochiListRow("打开次数", trailing = { MochiCounterText(visits) })
+                            }
+                        }
+                        // Visibility already animates occupied height. Do not add a second height spring.
+                        item {
+                            MochiListCard(animateHeight = false) {
+                                MochiListRow("展开说明", trailing = { MochiSwitch(expanded, { expanded = it }) })
+                                MochiBlurVisibility(expanded) {
+                                    Column(
+                                        Modifier.padding(horizontal = MochiListDefaults.TextRowPadding, vertical = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text("卡片与内容一起平滑改变高度。", style = MochiTheme.textStyles.bodyLarge)
+                                        Text("标题和数字分别使用模糊替换、计数器过渡。", style = MochiTheme.textStyles.bodyMedium)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // Keep the host and its state alive across navigation. It is not registered as toolbar content.
+            MochiToastHost(toast)
+        }
+    }
+}
+
+private fun starterTitle(route: String): String = when (route) {
+    Home -> "首页"
+    ListRoute -> "列表"
+    Detail -> "详情"
+    else -> route
+}
+
+private enum class StarterGlyph(val iconName: String, val optical: Boolean = true) {
+    Edit("create"),
+    Check("checkmark", optical = false),
+    Refresh("refresh"),
+}
+
+/** Built-in Ionicons from mochi-icons; reuse the enum values as stable contentKey values. */
+@Composable
+private fun StarterIcon(glyph: StarterGlyph) {
+    MochiIonicon(glyph.iconName, size = 22.dp, optical = glyph.optical)
+}

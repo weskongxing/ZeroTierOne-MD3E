@@ -1,0 +1,8 @@
+<resources>
+    <string name="settings_search_located">搜索定位项</string>
+    <string name="settings_search_container_background">容器背景图</string>
+    <string name="settings_search_large_background">大容器背景图片</string>
+    <string name="settings_search_item_background">项目背景图片</string>
+    <string name="settings_search_prerequisite">“%1$s”在当前配置下未显示，请先检查“%2$s”。</string>
+    <string name="settings_search_unavailable">“%1$s”在当前模式或配置下不可用。</string>
+</resources>

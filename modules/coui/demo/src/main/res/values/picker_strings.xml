@@ -1,0 +1,20 @@
+<resources>
+    <string name="picker_number_title">Number wheel</string>
+    <string name="picker_type">Type</string>
+    <string name="picker_time_title">Time picker</string>
+    <string name="picker_countdown_title">Countdown picker</string>
+    <string name="picker_date_title">Date wheels</string>
+    <string name="picker_calendar_title">Calendar picker</string>
+    <string name="picker_inline">In page</string>
+    <string name="picker_dialog">Dialog</string>
+    <string name="picker_open">Choose</string>
+    <string name="picker_hour">Hours</string>
+    <string name="picker_minute">Minutes</string>
+    <string name="picker_second">Seconds</string>
+    <string name="picker_year">Year</string>
+    <string name="picker_month">Month</string>
+    <string name="picker_day">Day</string>
+    <string name="picker_confirm">Confirm</string>
+    <string name="picker_cancel">Cancel</string>
+    <string name="picker_title">Pickers</string>
+</resources>

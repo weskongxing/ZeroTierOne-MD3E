@@ -1,0 +1,9 @@
+<resources>
+    <string name="template_tab_two">頁面二</string>
+    <string name="template_tab_three">頁面三</string>
+    <string name="template_version">版本 %1$s</string>
+    <string name="template_attribution">基於 Kotlin 和 Jetpack Compose 構建</string>
+    <string name="template_licenses">開源授權</string>
+    <string name="template_tab_swipe">分頁切換動畫</string>
+    <string name="template_pane_reserved">預留給清單與詳情頁面。</string>
+</resources>

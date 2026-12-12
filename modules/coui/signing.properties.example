@@ -1,0 +1,5 @@
+# 维护者 Demo 使用已有 itos 签名；填写本地密钥路径和密码，不提交真实配置
+KEYSTORE_FILE=/path/to/itos.jks
+KEYSTORE_PASSWORD=填写密钥库密码
+KEYSTORE_ALIAS=itos
+KEYSTORE_ALIAS_PASSWORD=填写私钥密码
