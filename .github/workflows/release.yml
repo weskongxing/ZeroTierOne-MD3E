@@ -1,0 +1,163 @@
+name: Build and Release APKs
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and publish (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build Per-ABI Release APKs & Publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Resolve release tag
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+          submodules: true
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK, NDK, and CMake
+        shell: bash
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install \
+            "platforms;android-36" \
+            "platforms;android-37.2" \
+            "build-tools;36.0.0" \
+            "build-tools;37.0.0" \
+            "ndk;28.2.13676358" \
+            "cmake;3.22.1"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare pinned UI forks
+        shell: bash
+        run: |
+          chmod +x gradlew modules/coui/gradlew modules/mochi/gradlew
+          python3 scripts/prepare-ui-forks.py
+
+      - name: Build per-ABI Release APKs
+        shell: bash
+        run: |
+          ./gradlew :app:assembleRelease \
+            -Dorg.gradle.jvmargs="-Xmx3584m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
+            -Dkotlin.daemon.jvmargs="-Xmx2048m" \
+            --no-daemon \
+            --max-workers=2 \
+            --stacktrace
+
+      - name: Stage APKs and generate Release Notes
+        shell: bash
+        env:
+          TAG_NAME: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+
+          APK_DIR="app/build/outputs/apk/release"
+          declare -A SIZE_MB
+          declare -A SHA256
+
+          for ABI in arm64-v8a armeabi-v7a x86_64; do
+            SRC="${APK_DIR}/app-${ABI}-release.apk"
+            DST="dist/ZeroTierOne-MD3E-${VERSION}-${ABI}.apk"
+            if [ ! -f "$SRC" ]; then
+              echo "Missing expected APK: $SRC" >&2
+              exit 1
+            fi
+            cp "$SRC" "$DST"
+            BYTES=$(stat -c%s "$DST")
+            if [ "$BYTES" -ge 20971520 ]; then
+              echo "APK exceeds 20 MB limit: $DST ($BYTES bytes)" >&2
+              exit 1
+            fi
+            SIZE_MB[$ABI]=$(awk "BEGIN { printf \"%.2f\", $BYTES / 1048576 }")
+            SHA256[$ABI]=$(sha256sum "$DST" | awk '{print $1}')
+            echo "Prepared ${DST}: ${SIZE_MB[$ABI]} MB (${BYTES} bytes) sha256=${SHA256[$ABI]}"
+          done
+
+          cat > dist/release-notes.md <<EOF
+          ZeroTier One Android 客户端的 Material Design 3 Expressive (MD3E) 现代化重构版本 \`${VERSION}\`。
+
+          ### 主要特性
+          - 基于 Kotlin、Jetpack Compose 与 Navigation 3 重构，完整复刻 ZeroTier One Android 核心功能（加入/管理网络、自定义 DNS、托管/默认路由、在线节点拓扑、Moon 与自定义 Planet 管理、节点身份管理）。
+          - 支持 Material 3 Expressive、Miuix、Mochi、COUI、OxygenX 五套主题风格实时切换，支持莫奈动态取色、自定义强调色、渐进式模糊顶栏与液态玻璃悬浮底栏，以及平板端自适应布局。
+          - 支持隐藏最近任务后台卡片、快捷跳转系统后台保活设置，以及最多 6 个控制中心快捷开关（Quick Settings Tiles）槽位，开启另一网络开关时自动切换连接。
+          - 支持简体中文、繁体中文（台湾 / 香港）与英文多语言切换。
+          - R8 全量代码与资源压缩 + Native 体积裁剪 + 按 ABI 分架构打包，单架构安装包均小于 20 MB。
+
+          ### 安装包选择
+          - \`ZeroTierOne-MD3E-${VERSION}-arm64-v8a.apk\`（${SIZE_MB[arm64-v8a]} MB）：绝大多数现代 64 位 ARM 手机与平板（推荐）
+          - \`ZeroTierOne-MD3E-${VERSION}-armeabi-v7a.apk\`（${SIZE_MB[armeabi-v7a]} MB）：较老的 32 位 ARM 设备
+          - \`ZeroTierOne-MD3E-${VERSION}-x86_64.apk\`（${SIZE_MB[x86_64]} MB）：x86_64 架构设备或 Android 模拟器
+
+          > 最低支持 Android 8.0（API 26）。当前 Release APK 由 GitHub Actions 自动构建并使用 Debug 密钥签名，方便直接安装体验。
+
+          ### SHA-256
+          - \`ZeroTierOne-MD3E-${VERSION}-arm64-v8a.apk\`: \`${SHA256[arm64-v8a]}\`
+          - \`ZeroTierOne-MD3E-${VERSION}-armeabi-v7a.apk\`: \`${SHA256[armeabi-v7a]}\`
+          - \`ZeroTierOne-MD3E-${VERSION}-x86_64.apk\`: \`${SHA256[x86_64]}\`
+          EOF
+
+      - name: Upload Release APKs as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZeroTierOne-MD3E-${{ steps.meta.outputs.version }}-apks
+          path: dist/*.apk
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release edit "$TAG_NAME" \
+              --title "ZeroTier One MD3E ${VERSION}" \
+              --notes-file dist/release-notes.md \
+              --latest
+            gh release upload "$TAG_NAME" dist/*.apk --clobber
+          else
+            gh release create "$TAG_NAME" dist/*.apk \
+              --title "ZeroTier One MD3E ${VERSION}" \
+              --notes-file dist/release-notes.md \
+              --latest
+          fi

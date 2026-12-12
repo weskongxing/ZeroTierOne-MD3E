@@ -28,8 +28,15 @@ def verify_embedded_fork(directory: Path, snapshot: dict) -> str:
     expected = snapshot["files"]
     for relative, digest in expected.items():
         file = directory / relative
-        if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest() != digest:
+        if not file.is_file():
             raise RuntimeError(f"内置 UI 源码与锁定快照不一致: {file}")
+        raw = file.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != digest:
+            # Linux CI checks out LF for submodules with `* text=auto` in their own .gitattributes,
+            # while Windows lock snapshots may hash CRLF bytes.
+            alt = raw.replace(b"\n", b"\r\n") if b"\r\n" not in raw else raw.replace(b"\r\n", b"\n")
+            if hashlib.sha256(alt).hexdigest() != digest:
+                raise RuntimeError(f"内置 UI 源码与锁定快照不一致: {file}")
     # A new file in a source set or in build logic would also change what Gradle compiles.
     ignored = {".git", ".gradle", ".kotlin", "build", ".idea", ".externalNativeBuild"}
     actual = set()

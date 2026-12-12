@@ -17,7 +17,7 @@ node_modules/
 /app/google
 /app/gradle.properties
 /package-lock.json
-.idea/
+/.idea/
 # Kotlin 2.0
 .kotlin/
 **/.kotlin/
