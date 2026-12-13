@@ -84,6 +84,7 @@ data class AppSettings(
     val hideFromRecents: Boolean = false,
     val useCellularData: Boolean = false,
     val disableIpv6: Boolean = false,
+    val disableConnectivityCheck: Boolean = false,
     val useCustomPlanet: Boolean = false,
     val customPlanetSource: String = "",
     val nodeIdHex: String = ""

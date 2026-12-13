@@ -14,6 +14,8 @@ import java.net.Inet6Address
 import java.net.InetAddress
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.ArrayDeque
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 class TunTapAdapter(
@@ -53,6 +55,9 @@ class TunTapAdapter(
     private val arpTable = ArpTable()
     private val ndpTable = NdpTable()
     private val routes = CopyOnWriteArrayList<VirtualRoute>()
+    private val pendingArpPackets = ConcurrentHashMap<InetAddress, ArrayDeque<Pair<Long, ByteArray>>>()
+    private val lastArpRequestMs = ConcurrentHashMap<InetAddress, Long>()
+    private val pendingArpLock = Any()
 
     fun attachNode(node: Node, targetNetworkId: Long) {
         this.node = node
@@ -68,6 +73,8 @@ class TunTapAdapter(
         clearRoutes()
         arpTable.clear()
         ndpTable.clear()
+        lastArpRequestMs.clear()
+        synchronized(pendingArpLock) { pendingArpPackets.clear() }
         node?.let { n ->
             runCatching {
                 val multicast = InetAddress.getByName("224.224.224.224")
@@ -82,6 +89,43 @@ class TunTapAdapter(
 
     fun clearRoutes() {
         routes.clear()
+    }
+
+    fun isVirtualRouteAddress(address: InetAddress): Boolean =
+        routes.any { it.prefixLength > 0 && it.belongsToRoute(address) }
+
+    /**
+     * Proactively sends ARP requests for all IPv4 managed-route gateways that are not yet cached.
+     * Returns true when all gateways already have resolved MAC addresses (or none exist).
+     */
+    fun probeGateways(): Boolean {
+        val activeNode = node ?: return true
+        val nwid = networkId
+        if (nwid == 0L) return true
+        val config = getVirtualNetworkConfig(nwid) ?: return false
+        val localV4 = config.assignedAddresses.firstOrNull { it.address is Inet4Address }?.address ?: return true
+        val gateways = routes.mapNotNull { it.gateway as? Inet4Address }
+            .filterNot { it.isAnyLocalAddress || it.isLoopbackAddress }
+            .distinct()
+        if (gateways.isEmpty()) return true
+
+        var allResolved = true
+        val localMac = config.mac
+        val now = System.currentTimeMillis()
+        val nextDeadline = LongArray(1)
+        for (gw in gateways) {
+            if (arpTable.hasMacForAddress(gw)) continue
+            allResolved = false
+            lastArpRequestMs[gw] = now
+            val arpReq = arpTable.buildRequestPacket(localMac, localV4, gw)
+            val result = activeNode.processVirtualNetworkFrame(
+                now, nwid, localMac, IpPacketUtils.BROADCAST_MAC, ETHERTYPE_ARP, 0, arpReq, nextDeadline
+            )
+            if (result == ResultCode.RESULT_OK) {
+                onDeadlineUpdated(nextDeadline[0])
+            }
+        }
+        return allResolved
     }
 
     fun startTunnel(descriptor: ParcelFileDescriptor) {
@@ -144,6 +188,8 @@ class TunTapAdapter(
         clearRoutes()
         arpTable.clear()
         ndpTable.clear()
+        lastArpRequestMs.clear()
+        synchronized(pendingArpLock) { pendingArpPackets.clear() }
     }
 
     private fun isIpv4Multicast(addr: InetAddress): Boolean =
@@ -159,7 +205,43 @@ class TunTapAdapter(
         packet.size > 40 && packet[6].toInt() == 58 && packet[40].toInt() == -120
 
     private fun routeForDestination(dest: InetAddress): VirtualRoute? =
-        routes.firstOrNull { it.belongsToRoute(dest) }
+        routes.filter { it.belongsToRoute(dest) }
+            .sortedWith(
+                compareByDescending<VirtualRoute> { it.prefixLength }
+                    .thenByDescending { if (it.gateway != null) 1 else 0 }
+            )
+            .firstOrNull()
+
+    private fun enqueuePendingArp(nextHop: InetAddress, packet: ByteArray) {
+        val now = System.currentTimeMillis()
+        synchronized(pendingArpLock) {
+            val q = pendingArpPackets.getOrPut(nextHop) { ArrayDeque() }
+            while (q.size >= 8) q.removeFirst()
+            q.addLast(now to packet)
+        }
+    }
+
+    private fun flushPendingArp(nextHop: InetAddress, destMac: Long) {
+        val drained: List<ByteArray> = synchronized(pendingArpLock) {
+            val q = pendingArpPackets.remove(nextHop) ?: return
+            val cutoff = System.currentTimeMillis() - 4_000L
+            q.filter { it.first >= cutoff }.map { it.second }
+        }
+        if (drained.isEmpty()) return
+        val activeNode = node ?: return
+        val nwid = networkId
+        val config = getVirtualNetworkConfig(nwid) ?: return
+        val localMac = config.mac
+        val nextDeadline = LongArray(1)
+        for (pkt in drained) {
+            val res = activeNode.processVirtualNetworkFrame(
+                System.currentTimeMillis(), nwid, localMac, destMac, ETHERTYPE_IPV4, 0, pkt, nextDeadline
+            )
+            if (res == ResultCode.RESULT_OK) {
+                onDeadlineUpdated(nextDeadline[0])
+            }
+        }
+    }
 
     private fun handleOutboundIpv4(packet: ByteArray) {
         val activeNode = node ?: return
@@ -202,12 +284,18 @@ class TunTapAdapter(
                 onDeadlineUpdated(nextDeadline[0])
             }
         } else {
-            val arpReq = arpTable.buildRequestPacket(localMac, localV4, destIp)
-            val result = activeNode.processVirtualNetworkFrame(
-                System.currentTimeMillis(), nwid, localMac, IpPacketUtils.BROADCAST_MAC, ETHERTYPE_ARP, 0, arpReq, nextDeadline
-            )
-            if (result == ResultCode.RESULT_OK) {
-                onDeadlineUpdated(nextDeadline[0])
+            enqueuePendingArp(destIp, packet)
+            val now = System.currentTimeMillis()
+            val lastReq = lastArpRequestMs[destIp] ?: 0L
+            if (now - lastReq >= 250L) {
+                lastArpRequestMs[destIp] = now
+                val arpReq = arpTable.buildRequestPacket(localMac, localV4, destIp)
+                val result = activeNode.processVirtualNetworkFrame(
+                    now, nwid, localMac, IpPacketUtils.BROADCAST_MAC, ETHERTYPE_ARP, 0, arpReq, nextDeadline
+                )
+                if (result == ResultCode.RESULT_OK) {
+                    onDeadlineUpdated(nextDeadline[0])
+                }
             }
         }
     }
@@ -287,15 +375,23 @@ class TunTapAdapter(
 
         when (etherType.toInt()) {
             ETHERTYPE_ARP -> {
-                val reply = arpTable.processArpPacket(frameData) ?: return
-                val cfg = activeNode.networkConfig(nwid) ?: return
-                val localV4 = cfg.assignedAddresses.firstOrNull { it.address is Inet4Address }?.address ?: return
-                val replyPacket = arpTable.buildReplyPacket(cfg.mac, localV4, reply.destMac, reply.destAddress)
-                val nextDeadline = LongArray(1)
-                val res = activeNode.processVirtualNetworkFrame(
-                    System.currentTimeMillis(), nwid, cfg.mac, srcMac, ETHERTYPE_ARP, 0, replyPacket, nextDeadline
-                )
-                if (res == ResultCode.RESULT_OK) onDeadlineUpdated(nextDeadline[0])
+                val cfg = getVirtualNetworkConfig(nwid) ?: activeNode.networkConfig(nwid)
+                val localV4 = cfg?.assignedAddresses?.firstOrNull { it.address is Inet4Address }?.address
+                val reply = arpTable.processArpPacket(frameData, localV4)
+                if (frameData.size >= 28) {
+                    val senderIp = runCatching { InetAddress.getByAddress(frameData.copyOfRange(14, 18)) }.getOrNull()
+                    if (senderIp != null && srcMac != 0L) {
+                        flushPendingArp(senderIp, srcMac)
+                    }
+                }
+                if (reply != null && cfg != null && localV4 != null) {
+                    val replyPacket = arpTable.buildReplyPacket(cfg.mac, localV4, reply.destMac, reply.destAddress)
+                    val nextDeadline = LongArray(1)
+                    val res = activeNode.processVirtualNetworkFrame(
+                        System.currentTimeMillis(), nwid, cfg.mac, srcMac, ETHERTYPE_ARP, 0, replyPacket, nextDeadline
+                    )
+                    if (res == ResultCode.RESULT_OK) onDeadlineUpdated(nextDeadline[0])
+                }
             }
             ETHERTYPE_IPV4 -> {
                 val srcIp = IpPacketUtils.getSourceIp(frameData)
@@ -304,6 +400,7 @@ class TunTapAdapter(
                         activeNode.multicastSubscribe(nwid, IpPacketUtils.multicastAddressToMac(srcIp))
                     } else {
                         arpTable.setAddress(srcIp, srcMac)
+                        flushPendingArp(srcIp, srcMac)
                     }
                 }
                 runCatching { out.write(frameData) }

@@ -80,9 +80,6 @@ class ThemeConfigViewModel(
             is ThemeConfigIntent.SetComposeEngine -> updateAppShell {
                 it.copy(composeEngine = intent.value)
             }
-            is ThemeConfigIntent.SetEInkGlobalMode -> updateAppShell {
-                it.copy(eInkGlobalMode = intent.enabled)
-            }
             is ThemeConfigIntent.SetNavigationAnimationStyle -> updateAppShell {
                 it.copy(navigationAnimationStyle = intent.style)
             }

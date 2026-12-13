@@ -97,22 +97,6 @@ fun ThemeManageScreen(
                         description = stringResource(R.string.theme_manage_import_package_summary),
                         onClick = { onIntent(ThemeManageIntent.RequestImportPackage) }
                     )
-                    ClickableSettingItem(
-                        title = stringResource(R.string.theme_manage_import_config),
-                        description = stringResource(R.string.theme_manage_import_config_summary),
-                        onClick = { onIntent(ThemeManageIntent.RequestImportLegacyJson) }
-                    )
-                    if (state.hasLegacyThemes) {
-                        ClickableSettingItem(
-                            title = stringResource(R.string.theme_manage_migrate_legacy),
-                            description = stringResource(
-                                R.string.theme_manage_migrate_legacy_summary
-                            ),
-                            onClick = {
-                                onIntent(ThemeManageIntent.MigrateLegacyThemes)
-                            }
-                        )
-                    }
                 }
             }
 

@@ -80,24 +80,26 @@ internal fun QuickTilesScreen(
                 scrollBehavior = scrollBehavior,
                 navigationIcon = { TopBarNavigationButton(onClick = onBack) },
                 actions = {
-                    TopBarActionButton(
-                        onClick = {
-                            if (persisted.networks.isEmpty()) {
-                                viewModel.emitMessage(context.getString(R.string.zt_tiles_need_network))
-                                onOpenJoinNetwork()
-                            } else if (unboundNetworks.isEmpty()) {
-                                viewModel.emitMessage(context.getString(R.string.zt_tiles_all_bound))
-                            } else if (persisted.tileSlots.size >= ZeroTierStore.MAX_TILE_SLOTS) {
-                                viewModel.emitMessage(context.getString(R.string.zt_tiles_max_reached, ZeroTierStore.MAX_TILE_SLOTS))
-                            } else {
-                                selectedNetIdForBind = unboundNetworks.first().networkId
-                                bindLabelInput = unboundNetworks.first().name
-                                showBindDialog = true
-                            }
-                        },
-                        imageVector = AppIcons.Add,
-                        contentDescription = stringResource(R.string.zt_tiles_add_cd),
-                    )
+                    if (persisted.tileSlots.isNotEmpty()) {
+                        TopBarActionButton(
+                            onClick = {
+                                if (persisted.networks.isEmpty()) {
+                                    viewModel.emitMessage(context.getString(R.string.zt_tiles_need_network))
+                                    onOpenJoinNetwork()
+                                } else if (unboundNetworks.isEmpty()) {
+                                    viewModel.emitMessage(context.getString(R.string.zt_tiles_all_bound))
+                                } else if (persisted.tileSlots.size >= ZeroTierStore.MAX_TILE_SLOTS) {
+                                    viewModel.emitMessage(context.getString(R.string.zt_tiles_max_reached, ZeroTierStore.MAX_TILE_SLOTS))
+                                } else {
+                                    selectedNetIdForBind = unboundNetworks.first().networkId
+                                    bindLabelInput = unboundNetworks.first().name
+                                    showBindDialog = true
+                                }
+                            },
+                            imageVector = AppIcons.Add,
+                            contentDescription = stringResource(R.string.zt_tiles_add_cd),
+                        )
+                    }
                 },
             )
         },
@@ -128,16 +130,24 @@ internal fun QuickTilesScreen(
                             style = LegadoTheme.typography.bodySmall,
                             color = LegadoTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (unboundNetworks.isNotEmpty() && persisted.tileSlots.size < ZeroTierStore.MAX_TILE_SLOTS) {
-                            PrimaryButton(
-                                onClick = {
-                                    selectedNetIdForBind = unboundNetworks.first().networkId
-                                    bindLabelInput = unboundNetworks.first().name
-                                    showBindDialog = true
-                                },
-                                text = stringResource(R.string.zt_tiles_create_new),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                        if (persisted.tileSlots.isEmpty()) {
+                            if (persisted.networks.isEmpty()) {
+                                PrimaryButton(
+                                    onClick = onOpenJoinNetwork,
+                                    text = stringResource(R.string.zt_tiles_go_join),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            } else if (unboundNetworks.isNotEmpty() && persisted.tileSlots.size < ZeroTierStore.MAX_TILE_SLOTS) {
+                                PrimaryButton(
+                                    onClick = {
+                                        selectedNetIdForBind = unboundNetworks.first().networkId
+                                        bindLabelInput = unboundNetworks.first().name
+                                        showBindDialog = true
+                                    },
+                                    text = stringResource(R.string.zt_tiles_create_new),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         }
                     }
                 }
@@ -156,21 +166,6 @@ internal fun QuickTilesScreen(
                                 stringResource(R.string.zt_tiles_empty_no_net)
                             } else {
                                 stringResource(R.string.zt_tiles_empty_none)
-                            },
-                            buttonText = if (persisted.networks.isEmpty()) {
-                                stringResource(R.string.zt_tiles_go_join)
-                            } else {
-                                stringResource(R.string.zt_tiles_bind_btn)
-                            },
-                            buttonImageVector = AppIcons.Add,
-                            onButtonClick = {
-                                if (persisted.networks.isEmpty()) {
-                                    onOpenJoinNetwork()
-                                } else if (unboundNetworks.isNotEmpty()) {
-                                    selectedNetIdForBind = unboundNetworks.first().networkId
-                                    bindLabelInput = unboundNetworks.first().name
-                                    showBindDialog = true
-                                }
                             },
                         )
                     }

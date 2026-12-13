@@ -47,11 +47,6 @@ fun ThemeManageRouteScreen(
     ) { uri ->
         if (uri != null) viewModel.onIntent(ThemeManageIntent.ImportPackage(uri.toString()))
     }
-    val importLegacyLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) viewModel.onIntent(ThemeManageIntent.ImportLegacyJson(uri.toString()))
-    }
 
     LaunchedEffect(Unit) {
         viewModel.effects.collectLatest { effect ->
@@ -64,21 +59,6 @@ fun ThemeManageRouteScreen(
                 ThemeManageEffect.OpenImportPackage -> importPackageLauncher.launch(
                     arrayOf("application/zip", "application/octet-stream")
                 )
-                ThemeManageEffect.OpenImportLegacyJson -> importLegacyLauncher.launch(
-                    arrayOf("application/json", "text/json")
-                )
-                is ThemeManageEffect.LegacyMigrationFinished -> {
-                    val message = if (effect.failedCount == 0) {
-                        context.getString(R.string.theme_manage_migrate_success, effect.migratedCount)
-                    } else {
-                        context.getString(
-                            R.string.theme_manage_migrate_partial,
-                            effect.migratedCount,
-                            effect.failedCount,
-                        )
-                    }
-                    context.toastOnUi(message)
-                }
                 is ThemeManageEffect.ShowResult -> {
                     val message = buildString {
                         append(context.getString(effect.messageRes))

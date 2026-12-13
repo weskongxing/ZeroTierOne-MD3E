@@ -193,6 +193,12 @@ internal fun SettingsTabScreen(
                 checked = persisted.settings.disableIpv6,
                 onCheckedChange = viewModel::setDisableIpv6,
             )
+            SwitchSettingItem(
+                title = stringResource(R.string.zt_disable_conn_check_title),
+                description = stringResource(R.string.zt_disable_conn_check_desc),
+                checked = persisted.settings.disableConnectivityCheck,
+                onCheckedChange = viewModel::setDisableConnectivityCheck,
+            )
             ClickableSettingItem(
                 title = stringResource(R.string.zt_reset_identity_title),
                 description = stringResource(R.string.zt_reset_identity_desc),

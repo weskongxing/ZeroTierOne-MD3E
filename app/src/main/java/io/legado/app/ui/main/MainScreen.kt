@@ -96,6 +96,7 @@ internal fun useTemplateRail(): Boolean {
 @Composable
 internal fun MainScreen(
     viewModel: ZeroTierViewModel,
+    openHomeSignal: Int = 0,
     onOpenJoinNetwork: () -> Unit,
     onOpenNetworkDetail: (Long) -> Unit,
     onAppearance: () -> Unit,
@@ -117,6 +118,16 @@ internal fun MainScreen(
             else pager.scrollToPage(index)
         }
     }
+    LaunchedEffect(openHomeSignal) {
+        if (openHomeSignal > 0) {
+            val homeIndex = tabs.indexOfFirst { it == MainDestination.Home }.coerceAtLeast(0)
+            currentRoute = tabs[homeIndex].route
+            if (pager.currentPage != homeIndex) {
+                pager.scrollToPage(homeIndex)
+            }
+        }
+    }
+
     LaunchedEffect(tabs, pager) {
         val restoredIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
         if (restoredIndex != pager.currentPage) pager.scrollToPage(restoredIndex)
@@ -301,7 +312,7 @@ internal fun MainScreen(
                                 selectedColor = LegadoTheme.colorScheme.primary,
                             )
                             else -> FloatingBottomBar(
-                                bar, { selected }, select, backdrop = materialBackdrop,
+                                bar, { pager.targetPage.coerceIn(tabs.indices) }, select, backdrop = materialBackdrop,
                                 tabsCount = tabs.size, isBlurEnabled = glass, hasCustomIcons = false,
                             ) {
                                 tabs.forEachIndexed { index, tab ->

@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +34,7 @@ import io.legado.app.feature.zerotier.ui.ZeroTierViewModel
 import io.legado.app.ui.config.customTheme.CustomThemeRouteScreen
 import io.legado.app.ui.config.themeConfig.ThemeConfigRouteScreen
 import io.legado.app.ui.config.themeManage.ThemeManageRouteScreen
+import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.flow.first
@@ -50,7 +53,10 @@ import org.koin.androidx.compose.koinViewModel
 @Serializable private data object Licenses : NavKey
 
 @Composable
-internal fun TemplateNavigation(onExit: () -> Unit) {
+internal fun TemplateNavigation(
+    openHomeSignal: Int = 0,
+    onExit: () -> Unit,
+) {
     val shell = LocalAppUiConfiguration.current.appShell
     val context = LocalContext.current
     val zeroTierViewModel: ZeroTierViewModel = koinViewModel()
@@ -100,6 +106,16 @@ internal fun TemplateNavigation(onExit: () -> Unit) {
         }
     }
 
+    LaunchedEffect(openHomeSignal) {
+        if (openHomeSignal > 0) {
+            pendingPopKey = null
+            transitionTracker.clearForward()
+            while (backStack.size > 1) {
+                backStack.removeAt(backStack.lastIndex)
+            }
+        }
+    }
+
     LaunchedEffect(zeroTierViewModel) {
         zeroTierViewModel.messages.collect { message ->
             context.toastOnUi(message)
@@ -107,7 +123,10 @@ internal fun TemplateNavigation(onExit: () -> Unit) {
     }
 
     NavDisplay(
-        modifier = Modifier.onGloballyPositioned { displayLeft.floatValue = it.positionInRoot().x },
+        modifier = Modifier
+            .fillMaxSize()
+            .background(LegadoTheme.colorScheme.background)
+            .onGloballyPositioned { displayLeft.floatValue = it.positionInRoot().x },
         backStack = backStack,
         onBack = { popFrom(backStack.lastOrNull()) },
         entryDecorators = listOf(
@@ -148,6 +167,7 @@ internal fun TemplateNavigation(onExit: () -> Unit) {
             entry<Tabs> {
                 MainScreen(
                     viewModel = zeroTierViewModel,
+                    openHomeSignal = openHomeSignal,
                     onOpenJoinNetwork = { push(JoinNetwork) },
                     onOpenNetworkDetail = { id -> push(NetworkDetail(id)) },
                     onAppearance = { push(Appearance) },

@@ -38,6 +38,17 @@ object TileSlotManager {
         } else {
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         }
+        val currentState = runCatching { pm.getComponentEnabledSetting(component) }
+            .getOrDefault(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+        val alreadyMatches = if (enabled) {
+            currentState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        } else {
+            currentState == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
+                currentState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+        }
+        if (alreadyMatches) {
+            return
+        }
         runCatching {
             pm.setComponentEnabledSetting(component, newState, PackageManager.DONT_KILL_APP)
             if (enabled) {

@@ -31,19 +31,22 @@ target_compile_definitions(ZeroTierOneJNI PRIVATE
 )
 
 target_compile_options(ZeroTierOneJNI PRIVATE
-    $<$<CONFIG:Release>:-Os>
-    $<$<CONFIG:Release>:-fvisibility=hidden>
-    $<$<CONFIG:Release>:-fvisibility-inlines-hidden>
-    $<$<CONFIG:Release>:-ffunction-sections>
-    $<$<CONFIG:Release>:-fdata-sections>
-    $<$<CONFIG:Release>:-DNDEBUG>
+    $<$<NOT:$<CONFIG:Debug>>:-Oz>
+    $<$<NOT:$<CONFIG:Debug>>:-flto=thin>
+    $<$<NOT:$<CONFIG:Debug>>:-fvisibility=hidden>
+    $<$<NOT:$<CONFIG:Debug>>:-fvisibility-inlines-hidden>
+    $<$<NOT:$<CONFIG:Debug>>:-ffunction-sections>
+    $<$<NOT:$<CONFIG:Debug>>:-fdata-sections>
+    $<$<NOT:$<CONFIG:Debug>>:-DNDEBUG>
 )
 
 target_link_options(ZeroTierOneJNI PRIVATE
     "-Wl,-z,max-page-size=16384"
-    $<$<CONFIG:Release>:-Wl,--gc-sections>
-    $<$<CONFIG:Release>:-Wl,--icf=safe>
-    $<$<CONFIG:Release>:-Wl,--exclude-libs,ALL>
+    $<$<NOT:$<CONFIG:Debug>>:-flto=thin>
+    $<$<NOT:$<CONFIG:Debug>>:-Wl,--gc-sections>
+    $<$<NOT:$<CONFIG:Debug>>:-Wl,--icf=all>
+    $<$<NOT:$<CONFIG:Debug>>:-Wl,--strip-all>
+    $<$<NOT:$<CONFIG:Debug>>:-Wl,--exclude-libs,ALL>
 )
 
 target_link_libraries(ZeroTierOneJNI

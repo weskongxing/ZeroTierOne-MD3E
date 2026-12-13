@@ -241,7 +241,7 @@ internal fun NetworksTabScreen(
                                     bottom = contentPadding.calculateBottomPadding() + 16.dp,
                                 ),
                             ),
-                        contentAlignment = Alignment.Center,
+                        contentAlignment = Alignment.TopStart,
                     ) {
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(

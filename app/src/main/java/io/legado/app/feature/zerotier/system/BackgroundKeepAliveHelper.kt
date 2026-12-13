@@ -32,12 +32,28 @@ object BackgroundKeepAliveHelper {
                 putExtra("package_name", pkg)
                 putExtra("package_label", appLabel)
             },
-            // Standard Android current-app details page (Battery / Background usage)
+            // Standard Android & ColorOS/OnePlus App Battery Usage / Power Management
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+            // System Battery / Power Usage Summary
+            Intent(Intent.ACTION_POWER_USAGE_SUMMARY),
+            // Vivo / iQOO power saving manager
+            Intent().apply {
+                component = ComponentName(
+                    "com.iqoo.powersaving",
+                    "com.iqoo.powersaving.PowerSavingManagerActivity",
+                )
+            },
+            // Huawei / Honor startup & battery management
+            Intent().apply {
+                component = ComponentName(
+                    "com.huawei.systemmanager",
+                    "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+                )
+            },
+            // Last-resort fallback: current-app details page
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                 data = Uri.fromParts("package", pkg, null)
             },
-            // Generic Android battery optimization settings list fallback
-            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
         )
 
         for (intent in candidates) {

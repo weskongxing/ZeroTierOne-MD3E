@@ -11,7 +11,7 @@ data class ArpReplyTarget(
 
 class ArpTable {
     companion object {
-        private const val ENTRY_TIMEOUT_MS = 120_000L
+        private const val ENTRY_TIMEOUT_MS = 300_000L
         private const val OP_REQUEST = 1
         private const val OP_REPLY = 2
     }
@@ -19,20 +19,18 @@ class ArpTable {
     private data class Entry(val mac: Long, val address: InetAddress, @Volatile var lastSeenMs: Long)
 
     private val byIp = ConcurrentHashMap<InetAddress, Entry>()
-    private val byMac = ConcurrentHashMap<Long, Entry>()
 
     fun setAddress(address: InetAddress, mac: Long) {
+        if (mac == 0L) return
         val now = System.currentTimeMillis()
-        val entry = Entry(mac, address, now)
-        byIp[address] = entry
-        byMac[mac] = entry
+        byIp[address] = Entry(mac, address, now)
         evictExpired(now)
     }
 
     fun hasMacForAddress(address: InetAddress): Boolean {
         val entry = byIp[address] ?: return false
         if (System.currentTimeMillis() - entry.lastSeenMs > ENTRY_TIMEOUT_MS) {
-            removeEntry(entry)
+            byIp.remove(entry.address, entry)
             return false
         }
         return true
@@ -42,7 +40,7 @@ class ArpTable {
         val entry = byIp[address] ?: return -1L
         val now = System.currentTimeMillis()
         if (now - entry.lastSeenMs > ENTRY_TIMEOUT_MS) {
-            removeEntry(entry)
+            byIp.remove(entry.address, entry)
             return -1L
         }
         entry.lastSeenMs = now
@@ -51,7 +49,6 @@ class ArpTable {
 
     fun clear() {
         byIp.clear()
-        byMac.clear()
     }
 
     fun buildRequestPacket(srcMac: Long, srcIp: InetAddress, targetIp: InetAddress): ByteArray =
@@ -89,7 +86,7 @@ class ArpTable {
         return packet
     }
 
-    fun processArpPacket(packetData: ByteArray): ArpReplyTarget? {
+    fun processArpPacket(packetData: ByteArray, localIp: InetAddress? = null): ArpReplyTarget? {
         if (packetData.size < 28) return null
         val rawSrcMac = ByteArray(8)
         System.arraycopy(packetData, 8, rawSrcMac, 2, 6)
@@ -108,23 +105,19 @@ class ArpTable {
         if (dstMac != 0L && dstIp != null) setAddress(dstIp, dstMac)
 
         val op = packetData[7].toInt() and 0xFF
-        return if (op == OP_REQUEST && srcMac != 0L && srcIp != null) {
+        val matchesLocal = localIp == null || dstIp == localIp
+        return if (op == OP_REQUEST && matchesLocal && srcMac != 0L && srcIp != null) {
             ArpReplyTarget(srcMac, srcIp)
         } else {
             null
         }
     }
 
-    private fun removeEntry(entry: Entry) {
-        byIp.remove(entry.address, entry)
-        byMac.remove(entry.mac, entry)
-    }
-
     private fun evictExpired(now: Long) {
-        if (byIp.size < 64) return
+        if (byIp.size < 128) return
         byIp.values.forEach { entry ->
             if (now - entry.lastSeenMs > ENTRY_TIMEOUT_MS) {
-                removeEntry(entry)
+                byIp.remove(entry.address, entry)
             }
         }
     }

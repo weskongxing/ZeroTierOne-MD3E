@@ -25,7 +25,7 @@ class ZeroTierStore(private val context: Context) {
     }
 
     private val json = Json {
-        prettyPrint = true
+        prettyPrint = false
         ignoreUnknownKeys = true
         encodeDefaults = true
     }

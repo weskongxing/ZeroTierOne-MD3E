@@ -7,6 +7,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import io.oxygenx.material3.ProvideMaterial3Content
 import io.oxygenx.material3.toOxygenTypography
 import io.oxygenx.material3.toOxygenColorScheme
@@ -83,8 +84,27 @@ internal fun ProvideOxygenTheme(
     }
     val materialTypography = MaterialTheme.typography
     val typography = remember(materialTypography) { materialTypography.toOxygenTypography() }
+    val baseSpacing = OxygenTheme.spacing
+    val spacing = remember(baseSpacing) {
+        baseSpacing.copy(
+            appBarHeight = 56.dp,
+            appBarCollapsedHeight = 56.dp,
+            appBarLargeTitleGap = 12.dp,
+            appBarCollapseDistance = 76.dp,
+        )
+    }
+    val baseLayout = OxygenTheme.layout
+    val layout = remember(baseLayout) {
+        baseLayout.copy(appBarLargeHeight = 144.dp)
+    }
 
-    OxygenTheme(darkTheme = isDark, colorScheme = colors, typography = typography) {
+    OxygenTheme(
+        darkTheme = isDark,
+        colorScheme = colors,
+        spacing = spacing,
+        typography = typography,
+        layout = layout,
+    ) {
         ProvideMaterial3Content(content)
     }
 }

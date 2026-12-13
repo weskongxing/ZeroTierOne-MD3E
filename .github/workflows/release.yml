@@ -122,15 +122,10 @@ jobs:
             echo "Prepared ${DST}: ${SIZE_MB[$ABI]} MB (${BYTES} bytes) sha256=${SHA256[$ABI]}"
           done
 
-          cat > dist/release-notes.md <<EOF
-          ZeroTier One Android 客户端的 Material Design 3 Expressive (MD3E) 现代化重构版本 \`${VERSION}\`。
-
-          ### 主要特性
-          - 基于 Kotlin、Jetpack Compose 与 Navigation 3 重构，完整复刻 ZeroTier One Android 核心功能（加入/管理网络、自定义 DNS、托管/默认路由、在线节点拓扑、Moon 与自定义 Planet 管理、节点身份管理）。
-          - 支持 Material 3 Expressive、Miuix、Mochi、COUI、OxygenX 五套主题风格实时切换，支持莫奈动态取色、自定义强调色、渐进式模糊顶栏与液态玻璃悬浮底栏，以及平板端自适应布局。
-          - 支持隐藏最近任务后台卡片、快捷跳转系统后台保活设置，以及最多 6 个控制中心快捷开关（Quick Settings Tiles）槽位，开启另一网络开关时自动切换连接。
-          - 支持简体中文、繁体中文（台湾 / 香港）与英文多语言切换。
-          - R8 全量代码与资源压缩 + Native 体积裁剪 + 按 ABI 分架构打包，单架构安装包均小于 20 MB。
+          CUSTOM_NOTES="docs/release-notes/${TAG_NAME}.md"
+          if [ -f "$CUSTOM_NOTES" ]; then
+            cat "$CUSTOM_NOTES" > dist/release-notes.md
+            cat >> dist/release-notes.md <<EOF
 
           ### 安装包选择
           - \`ZeroTierOne-MD3E-${VERSION}-arm64-v8a.apk\`（${SIZE_MB[arm64-v8a]} MB）：绝大多数现代 64 位 ARM 手机与平板（推荐）
@@ -144,6 +139,30 @@ jobs:
           - \`ZeroTierOne-MD3E-${VERSION}-armeabi-v7a.apk\`: \`${SHA256[armeabi-v7a]}\`
           - \`ZeroTierOne-MD3E-${VERSION}-x86_64.apk\`: \`${SHA256[x86_64]}\`
           EOF
+          else
+            cat > dist/release-notes.md <<EOF
+          ZeroTier One Android 客户端的 Material Design 3 Expressive (MD3E) 现代化重构版本 \`${VERSION}\`。
+
+          ### 主要特性
+          - 基于 Kotlin、Jetpack Compose 与 Navigation 3 重构，完整复刻 ZeroTier One Android 核心功能（加入/管理网络、扫码加入、网络二维码、自定义 DNS、托管/默认路由、在线节点拓扑、Moon 与自定义 Planet 管理、节点身份管理）。
+          - 支持 Material 3 Expressive、Miuix、Mochi、COUI、OxygenX 五套主题风格实时切换，支持莫奈动态取色、自定义强调色、渐进式模糊顶栏与液态玻璃悬浮底栏，以及平板端自适应布局。
+          - 支持隐藏最近任务后台卡片、快捷跳转系统耗电管理，以及最多 8 个控制中心快捷开关（Quick Settings Tiles）槽位，开启另一网络开关时自动切换连接。
+          - 支持简体中文、繁体中文（台湾 / 香港）与英文多语言切换。
+          - R8 全量代码与资源压缩 + Native ThinLTO 体积裁剪 + 按 ABI 分架构打包，单架构安装包均小于 20 MB。
+
+          ### 安装包选择
+          - \`ZeroTierOne-MD3E-${VERSION}-arm64-v8a.apk\`（${SIZE_MB[arm64-v8a]} MB）：绝大多数现代 64 位 ARM 手机与平板（推荐）
+          - \`ZeroTierOne-MD3E-${VERSION}-armeabi-v7a.apk\`（${SIZE_MB[armeabi-v7a]} MB）：较老的 32 位 ARM 设备
+          - \`ZeroTierOne-MD3E-${VERSION}-x86_64.apk\`（${SIZE_MB[x86_64]} MB）：x86_64 架构设备或 Android 模拟器
+
+          > 最低支持 Android 8.0（API 26）。当前 Release APK 由 GitHub Actions 自动构建并使用 Debug 密钥签名，方便直接安装体验。
+
+          ### SHA-256
+          - \`ZeroTierOne-MD3E-${VERSION}-arm64-v8a.apk\`: \`${SHA256[arm64-v8a]}\`
+          - \`ZeroTierOne-MD3E-${VERSION}-armeabi-v7a.apk\`: \`${SHA256[armeabi-v7a]}\`
+          - \`ZeroTierOne-MD3E-${VERSION}-x86_64.apk\`: \`${SHA256[x86_64]}\`
+          EOF
+          fi
 
       - name: Upload Release APKs as workflow artifact
         uses: actions/upload-artifact@v4

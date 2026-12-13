@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -73,7 +72,6 @@ private fun BaseCardContent(
     }
 }
 
-@OptIn(ExperimentalMaterialApi::class)
 @Composable
 private fun BaseCard(
     modifier: Modifier = Modifier,
@@ -101,7 +99,12 @@ private fun BaseCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val uiConfig = LocalAppUiConfiguration.current
-    val resolvedContainerColor = (containerColor ?: LegadoTheme.colorScheme.surfaceContainer)
+    val defaultContainerColor = if (LegadoTheme.composeEngine == ComposeEngine.Coui) {
+        LegadoTheme.colorScheme.surfaceContainerLow
+    } else {
+        LegadoTheme.colorScheme.surfaceContainer
+    }
+    val resolvedContainerColor = (containerColor ?: defaultContainerColor)
         .let { it.copy(alpha = it.alpha * alpha) }
     val themeSettings = uiConfig.theme
     val isEInkTheme = uiConfig.appShell.eInkGlobalMode || themeSettings.appTheme == "4"
@@ -173,7 +176,6 @@ private fun BaseCard(
     }
 }
 
-@OptIn(ExperimentalMaterialApi::class)
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
@@ -209,7 +211,6 @@ fun GlassCard(
     )
 }
 
-@OptIn(ExperimentalMaterialApi::class)
 @Composable
 fun NormalCard(
     modifier: Modifier = Modifier,

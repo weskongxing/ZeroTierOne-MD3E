@@ -1,6 +1,8 @@
 package io.legado.app
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
 import android.util.Log
 import com.zerotier.sdk.Event
 import com.zerotier.sdk.EventListener
@@ -17,6 +19,7 @@ import io.legado.app.domain.gateway.ThemeSettingsGateway
 import io.legado.app.feature.zerotier.data.ZeroTierStore
 import io.legado.app.feature.zerotier.data.ZeroTierValidators
 import io.legado.app.feature.zerotier.tiles.TileSlotManager
+import io.legado.app.feature.zerotier.tiles.VpnPermissionRelayActivity
 import io.legado.app.feature.zerotier.ui.ZeroTierViewModel
 import io.legado.app.feature.zerotier.vpn.VpnStateHolder
 import io.legado.app.feature.zerotier.vpn.ZeroTierDataStore
@@ -37,9 +40,34 @@ class App : Application() {
     private val probeExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "zt-identity-probe").apply { isDaemon = true }
     }
+    private var resumedActivityCount = 0
+
+    @Volatile
+    var isAppInForeground: Boolean = false
+        private set
 
     override fun onCreate() {
         super.onCreate()
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) {
+                if (activity !is VpnPermissionRelayActivity) {
+                    resumedActivityCount++
+                    isAppInForeground = resumedActivityCount > 0
+                }
+            }
+            override fun onActivityPaused(activity: Activity) {
+                if (activity !is VpnPermissionRelayActivity) {
+                    resumedActivityCount = (resumedActivityCount - 1).coerceAtLeast(0)
+                    isAppInForeground = resumedActivityCount > 0
+                }
+            }
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
+
         startKoin {
             androidContext(this@App)
             modules(module {
@@ -59,7 +87,9 @@ class App : Application() {
             VpnStateHolder.update { it.copy(nodeIdHex = savedNodeId) }
         }
         TileSlotManager.syncAllSlotComponents(this, ztStore.currentState.tileSlots)
-        probeNativeCoreIdentity()
+        if (savedNodeId.isBlank()) {
+            probeNativeCoreIdentity()
+        }
     }
 
     fun probeNativeCoreIdentity() {

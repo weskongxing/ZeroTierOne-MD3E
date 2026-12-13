@@ -138,15 +138,15 @@ internal fun PeersTopologyTabScreen(
         when (subTabIndex) {
             0 -> {
                 item(key = "peer_filters") {
-                    val allFilterLabel = stringResource(R.string.zt_filter_all, runtime.peers.size)
+                    val allFilterLabel = stringResource(R.string.zt_filter_all)
                     val roles = listOf<Pair<String?, String>>(
                         null to allFilterLabel,
-                        LivePeerRole.PLANET.name to "PLANET (${runtime.peers.count { it.role == LivePeerRole.PLANET }})",
-                        LivePeerRole.MOON.name to "MOON (${runtime.peers.count { it.role == LivePeerRole.MOON }})",
-                        LivePeerRole.LEAF.name to "LEAF (${runtime.peers.count { it.role == LivePeerRole.LEAF }})",
+                        LivePeerRole.PLANET.name to "PLANET",
+                        LivePeerRole.MOON.name to "MOON",
+                        LivePeerRole.LEAF.name to "LEAF",
                     )
                     if (LegadoTheme.composeEngine == ComposeEngine.Material) {
-                        val weights = listOf(1f, 1.24f, 1.12f, 1.0f)
+                        val weights = listOf(1f, 1.15f, 1.05f, 1f)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),

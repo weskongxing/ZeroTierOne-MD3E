@@ -139,26 +139,36 @@ private fun defaultPushTransform(forward: Boolean, direction: Int, predictive: B
     } else {
         tween<IntOffset>(durationMillis = DefaultDurationMillis, easing = StandardNavEasing)
     }
-    val fadeInSpec = if (predictive) {
+    val enterFadeSpec = if (predictive) {
         tween<Float>(durationMillis = DefaultDurationMillis, easing = LinearEasing)
     } else {
         tween<Float>(durationMillis = 220, easing = FastOutSlowInEasing)
     }
-    val fadeOutSpec = if (predictive) {
+    val exitFadeSpec = if (predictive) {
         tween<Float>(durationMillis = DefaultDurationMillis, easing = LinearEasing)
     } else {
-        tween<Float>(durationMillis = 160, easing = FastOutSlowInEasing)
+        tween<Float>(durationMillis = 200, easing = FastOutSlowInEasing)
     }
     return if (forward) {
-        (slideInHorizontally(slideSpec) { width -> (direction * width * DefaultSlideTravel).roundToInt() } +
-            fadeIn(fadeInSpec)) togetherWith
-            (slideOutHorizontally(slideSpec) { width -> (-direction * width * DefaultSlideTravel * 0.5f).roundToInt() } +
-                fadeOut(fadeOutSpec))
+        ContentTransform(
+            targetContentEnter = slideInHorizontally(slideSpec) { width ->
+                (direction * width * DefaultSlideTravel).roundToInt()
+            } + fadeIn(enterFadeSpec),
+            initialContentExit = slideOutHorizontally(slideSpec) { width ->
+                (-direction * width * DefaultSlideTravel * 0.5f).roundToInt()
+            } + fadeOut(tween(durationMillis = 220, delayMillis = 60, easing = FastOutSlowInEasing)),
+            targetContentZIndex = 1f,
+        )
     } else {
-        (slideInHorizontally(slideSpec) { width -> (-direction * width * DefaultSlideTravel * 0.5f).roundToInt() } +
-            fadeIn(fadeInSpec)) togetherWith
-            (slideOutHorizontally(slideSpec) { width -> (direction * width * DefaultSlideTravel).roundToInt() } +
-                fadeOut(fadeOutSpec))
+        ContentTransform(
+            targetContentEnter = slideInHorizontally(slideSpec) { width ->
+                (-direction * width * DefaultSlideTravel * 0.5f).roundToInt()
+            } + fadeIn(tween(durationMillis = 180, easing = FastOutSlowInEasing)),
+            initialContentExit = slideOutHorizontally(slideSpec) { width ->
+                (direction * width * DefaultSlideTravel).roundToInt()
+            } + fadeOut(exitFadeSpec),
+            targetContentZIndex = 0f,
+        )
     }
 }
 

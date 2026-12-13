@@ -1,13 +1,20 @@
 package io.legado.app.feature.zerotier.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,13 +24,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import io.legado.app.R
 import io.legado.app.feature.zerotier.data.DnsMode
 import io.legado.app.feature.zerotier.data.VpnConnectionState
@@ -191,21 +207,25 @@ internal fun NetworkDetailContent(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (showInlineHeader) {
-                    AppText(
-                        text = record.displayName,
-                        style = LegadoTheme.typography.headlineSmall,
-                        fontFamily = if (record.name.isBlank()) FontFamily.Monospace else null,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                if (!showInlineHeader || record.name.isNotBlank()) {
-                    AppText(
-                        text = record.networkIdHex,
-                        style = LegadoTheme.typography.titleMedium,
-                        fontFamily = FontFamily.Monospace,
-                        color = LegadoTheme.colorScheme.primary,
-                    )
+                SelectionContainer {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (showInlineHeader) {
+                            AppText(
+                                text = record.displayName,
+                                style = LegadoTheme.typography.headlineSmall,
+                                fontFamily = if (record.name.isBlank()) FontFamily.Monospace else null,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        if (!showInlineHeader || record.name.isNotBlank()) {
+                            AppText(
+                                text = record.networkIdHex,
+                                style = LegadoTheme.typography.titleMedium,
+                                fontFamily = FontFamily.Monospace,
+                                color = LegadoTheme.colorScheme.primary,
+                            )
+                        }
+                    }
                 }
                 AppText(
                     text = when {
@@ -434,6 +454,11 @@ internal fun NetworkDetailContent(
                 )
             }
         }
+
+        NetworkQrCodeCard(
+            networkIdHex = record.networkIdHex,
+            onCopyNetworkId = { copyInfo("Network ID", record.networkIdHex) },
+        )
     }
 
     AppAlertDialog(
@@ -450,4 +475,89 @@ internal fun NetworkDetailContent(
         dismissText = stringResource(R.string.cancel),
         onDismiss = { showDeleteConfirm = false },
     )
+}
+
+@Composable
+private fun NetworkQrCodeCard(
+    networkIdHex: String,
+    onCopyNetworkId: () -> Unit,
+) {
+    val qrMatrix = remember(networkIdHex) {
+        runCatching {
+            val hints = mapOf(
+                EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
+                EncodeHintType.MARGIN to 0,
+            )
+            QRCodeWriter().encode(networkIdHex, BarcodeFormat.QR_CODE, 0, 0, hints)
+        }.getOrNull()
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        AppText(
+            text = stringResource(R.string.zt_section_qr_code),
+            style = LegadoTheme.typography.titleSmall,
+            color = LegadoTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+        )
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (qrMatrix != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White)
+                            .clickable(onClick = onCopyNetworkId)
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(modifier = Modifier.size(188.dp)) {
+                            val cols = qrMatrix.width
+                            val rows = qrMatrix.height
+                            if (cols <= 0 || rows <= 0) return@Canvas
+                            val cellW = size.width / cols
+                            val cellH = size.height / rows
+                            // Overlap by 0.5px to prevent sub-pixel hairline gaps on fractional DPIs
+                            val drawSize = Size(cellW + 0.5f, cellH + 0.5f)
+                            for (y in 0 until rows) {
+                                for (x in 0 until cols) {
+                                    if (qrMatrix.get(x, y)) {
+                                        drawRect(
+                                            color = Color.Black,
+                                            topLeft = Offset(x * cellW, y * cellH),
+                                            size = drawSize,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                SelectionContainer {
+                    AppText(
+                        text = networkIdHex,
+                        style = LegadoTheme.typography.titleSmall,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Medium,
+                        color = LegadoTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                AppText(
+                    text = stringResource(R.string.zt_qr_code_desc),
+                    style = LegadoTheme.typography.bodySmall,
+                    color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
 }

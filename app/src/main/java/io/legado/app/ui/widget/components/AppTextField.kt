@@ -39,6 +39,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.ui.theme.ComposeEngine
@@ -81,14 +82,25 @@ fun AppTextField(
     interactionSource: MutableInteractionSource? = null,
 ) {
 
+    val unifiedMinHeight = if (label == null) 50.dp else 56.dp
+    val hasLeading = leadingIcon != null || prefix != null
+    val hasTrailing = trailingIcon != null || suffix != null
+
     // COUI / Miuix 都是「纯文本卡片」：没有 error 角色与框下辅助文字，isError / supportingText
     // 静默丢弃；需要错误提示的调用点自己画在卡片外。其余能力都已在适配层映射，因此不再降级到 Material。
     if (LegadoTheme.composeEngine == ComposeEngine.Oxygen) {
+        val oxygenPadding = contentPadding ?: nativeFieldContentPadding(
+            hasLabel = label != null,
+            hasLeading = hasLeading,
+            hasTrailing = hasTrailing,
+        )
         io.oxygenx.material3.ProvideMaterial3Content {
             // Oxygen labels are fixed above the editing row, regardless of M3 labelPosition.
             io.oxygenx.ui.basic.TextField(
                 state = state,
-                modifier = modifier.oxygenInputSemantics(isError),
+                modifier = modifier
+                    .defaultMinSize(minHeight = unifiedMinHeight)
+                    .oxygenInputSemantics(isError),
                 enabled = enabled,
                 readOnly = readOnly,
                 label = label?.let { { AppText(it) } },
@@ -110,19 +122,29 @@ fun AppTextField(
                 lineLimits = lineLimits,
                 onTextLayout = onTextLayout,
                 scrollState = scrollState,
-                contentPadding = contentPadding ?: io.oxygenx.ui.basic.TextFieldDefaults.contentPadding,
+                contentPadding = oxygenPadding,
             )
         }
         return
     }
 
     if (LegadoTheme.composeEngine == ComposeEngine.Coui) {
+        val couiBg = if (backgroundColor != Color.Unspecified) {
+            backgroundColor
+        } else {
+            LegadoTheme.colorScheme.surfaceContainerHigh
+        }
+        val couiPadding = contentPadding ?: nativeFieldContentPadding(
+            hasLabel = label != null,
+            hasLeading = hasLeading,
+            hasTrailing = hasTrailing,
+        )
         AppCouiTextField(
             state = state,
-            modifier = modifier,
+            modifier = modifier.defaultMinSize(minHeight = unifiedMinHeight),
             enabled = enabled,
             readOnly = readOnly,
-            backgroundColor = backgroundColor,
+            backgroundColor = couiBg,
             label = label,
             placeholderText = placeholderText,
             leadingIcon = leadingIcon,
@@ -137,7 +159,7 @@ fun AppTextField(
             onTextLayout = onTextLayout,
             scrollState = scrollState,
             shape = shape,
-            contentPadding = contentPadding,
+            contentPadding = couiPadding,
             interactionSource = interactionSource,
         )
         return
@@ -147,9 +169,13 @@ fun AppTextField(
         ComposeEngine.Miuix -> {
             MiuixTextField(
                 state = state,
-                modifier = modifier,
+                modifier = modifier.defaultMinSize(minHeight = unifiedMinHeight),
                 enabled = enabled,
                 readOnly = readOnly,
+                insideMargin = miuixFieldInsideMargin(
+                    hasLabel = label != null,
+                    hasIcons = hasLeading || hasTrailing,
+                ),
                 cornerRadius = if (lineLimits is TextFieldLineLimits.SingleLine) 32.dp else 24.dp,
                 colors = MiuixTextFieldDefaults.textFieldColors(
                     backgroundColor = if (backgroundColor != Color.Unspecified) {
@@ -251,12 +277,23 @@ fun AppTextField(
     interactionSource: MutableInteractionSource? = null,
 ) {
 
+    val unifiedMinHeight = if (label == null) 50.dp else 56.dp
+    val hasLeading = leadingIcon != null || prefix != null
+    val hasTrailing = trailingIcon != null || suffix != null
+
     if (LegadoTheme.composeEngine == ComposeEngine.Oxygen) {
+        val oxygenPadding = nativeFieldContentPadding(
+            hasLabel = label != null,
+            hasLeading = hasLeading,
+            hasTrailing = hasTrailing,
+        )
         io.oxygenx.material3.ProvideMaterial3Content {
             io.oxygenx.ui.basic.TextField(
                 value = value,
                 onValueChange = onValueChange,
-                modifier = modifier.oxygenInputSemantics(isError),
+                modifier = modifier
+                    .defaultMinSize(minHeight = unifiedMinHeight)
+                    .oxygenInputSemantics(isError),
                 enabled = enabled,
                 readOnly = readOnly,
                 label = label?.let { { AppText(it) } },
@@ -271,6 +308,7 @@ fun AppTextField(
                 shape = shape,
                 colors = oxygenFieldColors(backgroundColor),
                 interactionSource = interactionSource,
+                contentPadding = oxygenPadding,
 
                 visualTransformation = visualTransformation,
                 keyboardActions = keyboardActions,
@@ -283,13 +321,23 @@ fun AppTextField(
     }
 
     if (LegadoTheme.composeEngine == ComposeEngine.Coui) {
+        val couiBg = if (backgroundColor != Color.Unspecified) {
+            backgroundColor
+        } else {
+            LegadoTheme.colorScheme.surfaceContainerHigh
+        }
+        val couiPadding = nativeFieldContentPadding(
+            hasLabel = label != null,
+            hasLeading = hasLeading,
+            hasTrailing = hasTrailing,
+        )
         AppCouiTextField(
             value = value,
             onValueChange = onValueChange,
-            modifier = modifier,
+            modifier = modifier.defaultMinSize(minHeight = unifiedMinHeight),
             enabled = enabled,
             readOnly = readOnly,
-            backgroundColor = backgroundColor,
+            backgroundColor = couiBg,
             label = label,
             placeholderText = placeholderText,
             leadingIcon = leadingIcon,
@@ -303,6 +351,7 @@ fun AppTextField(
             minLines = minLines,
             maxLines = maxLines,
             shape = shape,
+            contentPadding = couiPadding,
             interactionSource = interactionSource,
         )
         return
@@ -313,9 +362,13 @@ fun AppTextField(
             MiuixTextField(
                 value = value,
                 onValueChange = onValueChange,
-                modifier = modifier,
+                modifier = modifier.defaultMinSize(minHeight = unifiedMinHeight),
                 enabled = enabled,
                 readOnly = readOnly,
+                insideMargin = miuixFieldInsideMargin(
+                    hasLabel = label != null,
+                    hasIcons = hasLeading || hasTrailing,
+                ),
                 cornerRadius = if (singleLine) 32.dp else 24.dp,
                 colors = MiuixTextFieldDefaults.textFieldColors(
                     backgroundColor = if (backgroundColor != Color.Unspecified) {
@@ -709,6 +762,42 @@ private fun pillTextFieldContentPadding(
     end = if (hasTrailing) 6.dp else 20.dp,
     top = if (hasLabel) 8.dp else 12.dp,
     bottom = if (hasLabel) 8.dp else 12.dp,
+)
+
+/**
+ * Native engines (OxygenX / COUI) apply [contentPadding] around the entire decoration row
+ * including leading/trailing icons (unlike M3 DecorationBox). Keeping vertical padding tight
+ * when a 44dp icon button is present keeps rendered height consistent with MD3E (~50-56dp).
+ */
+private fun nativeFieldContentPadding(
+    hasLabel: Boolean,
+    hasLeading: Boolean,
+    hasTrailing: Boolean,
+): PaddingValues = PaddingValues(
+    start = if (hasLeading) 6.dp else 20.dp,
+    end = if (hasTrailing) 6.dp else 20.dp,
+    top = when {
+        hasLeading || hasTrailing -> 4.dp
+        hasLabel -> 8.dp
+        else -> 12.dp
+    },
+    bottom = when {
+        hasLeading || hasTrailing -> 4.dp
+        hasLabel -> 8.dp
+        else -> 12.dp
+    },
+)
+
+private fun miuixFieldInsideMargin(
+    hasLabel: Boolean,
+    hasIcons: Boolean,
+): DpSize = DpSize(
+    width = 18.dp,
+    height = when {
+        hasIcons -> 4.dp
+        hasLabel -> 9.dp
+        else -> 13.dp
+    },
 )
 
 @Composable

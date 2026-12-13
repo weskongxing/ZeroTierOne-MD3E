@@ -217,17 +217,6 @@ fun ThemeConfigScreen(
                             onValueChange = { onIntent(ThemeConfigIntent.SetComposeEngine(it)) },
                         )
                     }
-                    SearchableSetting("theme.eink_global_mode") {
-                        SwitchSettingItem(
-                            title = stringResource(R.string.eink_global_mode_title),
-                            description = stringResource(R.string.eink_global_mode_summary),
-                            checked = appShell.eInkGlobalMode,
-                            imageVector = AppIcons.leadingOrNull(AppIcons.EInkReader),
-                            onCheckedChange = { enabled ->
-                                onIntent(ThemeConfigIntent.SetEInkGlobalMode(enabled))
-                            },
-                        )
-                    }
                     if (isMiuixEngine) {
                         SearchableSetting("theme.hyper_os4_components") {
                             SwitchSettingItem(

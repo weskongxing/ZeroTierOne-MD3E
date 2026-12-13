@@ -15,7 +15,7 @@ data class AppShellSettings(
     val showBottomView: Boolean = true,
     /** Oxygen 引擎下用主页面的横划顶栏代替底栏导航与各页顶栏。 */
     val usePagerTopBar: Boolean = false,
-    val useFloatingBottomBar: Boolean = true,
+    val useFloatingBottomBar: Boolean = false,
     val useFloatingBottomBarLiquidGlass: Boolean = true,
     val tabletInterface: String = "auto",
     /** Reserved for features that connect a list/detail scene to the navigation graph. */

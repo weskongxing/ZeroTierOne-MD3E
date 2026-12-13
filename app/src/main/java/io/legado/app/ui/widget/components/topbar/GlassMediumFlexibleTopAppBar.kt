@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,8 +71,18 @@ fun GlassMediumFlexibleTopAppBar(
                     { io.legado.app.ui.widget.components.text.AppText(value) }
                 }
                 if (themeSettings.useFlexibleTopAppBar) {
+                    val maxExpandedHeight = when {
+                        navigationIcon == null && secondary == null -> 88.dp
+                        navigationIcon == null -> 108.dp
+                        secondary == null -> 124.dp
+                        else -> 144.dp
+                    }
                     io.oxygenx.ui.navigation.LargeTopAppBar(
-                        title = label, subtitle = secondary, navigationIcon = navigationIcon, actions = actions,
+                        title = label,
+                        modifier = Modifier.heightIn(max = maxExpandedHeight),
+                        subtitle = secondary,
+                        navigationIcon = navigationIcon,
+                        actions = actions,
                         state = (scrollBehavior as? OxygenGlassScrollBehavior)?.oxygenState,
                     )
                 } else {

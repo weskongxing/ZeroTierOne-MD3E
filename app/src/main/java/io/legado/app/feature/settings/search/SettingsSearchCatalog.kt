@@ -32,10 +32,6 @@ object SettingsSearchCatalog {
     val items: List<SettingsSearchItem> = listOf(
         SettingsSearchItem("theme.compose_engine", SettingsSearchPage.Theme, R.string.compose_engine, groupIndex = 0),
         SettingsSearchItem(
-            "theme.eink_global_mode", SettingsSearchPage.Theme, R.string.eink_global_mode_title,
-            groupIndex = 0, descriptionRes = R.string.eink_global_mode_summary,
-        ),
-        SettingsSearchItem(
             "theme.hyper_os4_components", SettingsSearchPage.Theme, R.string.hyper_os4_components,
             groupIndex = 0, descriptionRes = R.string.hyper_os4_components_summary,
             parentId = "theme.compose_engine",

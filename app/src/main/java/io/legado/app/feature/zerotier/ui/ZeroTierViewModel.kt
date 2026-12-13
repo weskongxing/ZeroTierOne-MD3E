@@ -326,6 +326,14 @@ class ZeroTierViewModel(application: Application) : AndroidViewModel(application
         emitMessage(if (enabled) str(R.string.zt_msg_ipv6_disabled) else str(R.string.zt_msg_ipv6_enabled))
     }
 
+    fun setDisableConnectivityCheck(enabled: Boolean) {
+        store.updateSettings { it.copy(disableConnectivityCheck = enabled) }
+        emitMessage(
+            if (enabled) str(R.string.zt_msg_conn_check_disabled)
+            else str(R.string.zt_msg_conn_check_enabled)
+        )
+    }
+
     fun resetNodeIdentity() {
         ZeroTierVpnService.disconnect(app)
         store.resetIdentityFiles()

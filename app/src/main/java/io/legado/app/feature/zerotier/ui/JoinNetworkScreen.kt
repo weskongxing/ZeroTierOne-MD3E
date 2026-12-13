@@ -1,6 +1,9 @@
 package io.legado.app.feature.zerotier.ui
 
+import android.app.Activity
 import android.content.ClipboardManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -32,6 +36,7 @@ import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.AppTextField
 import io.legado.app.ui.widget.components.SplicedColumnGroup
+import io.legado.app.ui.widget.components.button.ActionChip
 import io.legado.app.ui.widget.components.button.AppIconButton
 import io.legado.app.ui.widget.components.button.PrimaryButton
 import io.legado.app.ui.widget.components.button.SecondaryButton
@@ -66,6 +71,40 @@ internal fun JoinNetworkScreen(
     val trimmedId = networkIdInput.trim()
     val idValid = ZeroTierValidators.isValidNetworkId(trimmedId)
 
+    val qrScannerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val scannedId = result.data?.getStringExtra(QrScannerActivity.EXTRA_SCANNED_NETWORK_ID)
+            ?.trim()
+            ?.lowercase()
+            .orEmpty()
+        if (!ZeroTierValidators.isValidNetworkId(scannedId)) return@rememberLauncherForActivityResult
+        networkIdInput = scannedId
+        val currentDnsMode = runCatching { DnsMode.valueOf(dnsModeName) }.getOrDefault(DnsMode.NO_DNS)
+        val canAutoJoin = currentDnsMode != DnsMode.CUSTOM_DNS ||
+            listOf(dnsV4Primary, dnsV4Secondary, dnsV6Primary, dnsV6Secondary).any { it.isNotBlank() }
+        if (canAutoJoin) {
+            viewModel.joinNetwork(
+                networkIdRaw = scannedId,
+                routeViaZeroTier = routeViaZeroTier,
+                dnsMode = currentDnsMode,
+                dnsV4Primary = dnsV4Primary,
+                dnsV4Secondary = dnsV4Secondary,
+                dnsV6Primary = dnsV6Primary,
+                dnsV6Secondary = dnsV6Secondary,
+                onJoined = { joinedId ->
+                    if (connectImmediately) {
+                        requestVpnConnect(joinedId)
+                    }
+                    onBack()
+                },
+            )
+        } else {
+            viewModel.emitMessage(context.getString(R.string.zt_qr_scanned_id, scannedId))
+        }
+    }
+
     AppScaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -97,11 +136,21 @@ internal fun JoinNetworkScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    AppText(
-                        text = "Network ID",
-                        style = LegadoTheme.typography.titleSmall,
-                        color = LegadoTheme.colorScheme.primary,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppText(
+                            text = "Network ID",
+                            style = LegadoTheme.typography.titleSmall,
+                            color = LegadoTheme.colorScheme.primary,
+                        )
+                        ActionChip(
+                            label = stringResource(R.string.zt_scan_qr_short),
+                            onClick = { qrScannerLauncher.launch(QrScannerActivity.createIntent(context)) },
+                        )
+                    }
                     AppTextField(
                         value = networkIdInput,
                         onValueChange = { raw ->

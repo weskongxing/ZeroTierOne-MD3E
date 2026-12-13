@@ -41,11 +41,9 @@ class ThemeManageViewModel(
             ThemeManageIntent.LoadSavedThemes -> loadSavedThemes()
             is ThemeManageIntent.ExportPackage -> exportPackage(intent)
             is ThemeManageIntent.ImportPackage -> importPackage(intent.uri)
-            is ThemeManageIntent.ImportLegacyJson -> importLegacyJson(intent.uri)
             is ThemeManageIntent.SaveTheme -> saveTheme(intent)
             is ThemeManageIntent.ApplySavedTheme -> applySavedTheme(intent.theme)
             is ThemeManageIntent.DeleteSavedTheme -> deleteSavedTheme(intent.theme)
-            ThemeManageIntent.MigrateLegacyThemes -> migrateLegacyThemes()
             ThemeManageIntent.OpenSaveDialog ->
                 _uiState.update { it.copy(dialog = ThemeManageDialog.Save()) }
             is ThemeManageIntent.UpdateSaveName -> _uiState.update { state ->
@@ -67,8 +65,6 @@ class ThemeManageViewModel(
                 _effects.tryEmit(ThemeManageEffect.OpenExportDocument(intent.theme))
             ThemeManageIntent.RequestImportPackage ->
                 _effects.tryEmit(ThemeManageEffect.OpenImportPackage)
-            ThemeManageIntent.RequestImportLegacyJson ->
-                _effects.tryEmit(ThemeManageEffect.OpenImportLegacyJson)
         }
     }
 
@@ -76,12 +72,10 @@ class ThemeManageViewModel(
         launchExclusive {
             _uiState.update { it.copy(loading = true) }
             val themes = themePackageManager.loadSavedThemes()
-            val hasLegacyThemes = themePackageManager.hasLegacySavedThemes()
             _uiState.update {
                 it.copy(
                     loading = false,
                     savedThemes = themes.toImmutableList(),
-                    hasLegacyThemes = hasLegacyThemes,
                 )
             }
         }
@@ -187,12 +181,6 @@ class ThemeManageViewModel(
         }
     }
 
-    private fun importLegacyJson(uri: String) {
-        launchExclusive {
-            emitImportResult(themePackageManager.importLegacyJson(Uri.parse(uri)))
-        }
-    }
-
     private suspend fun emitImportResult(result: Result<Unit>) {
         if (result.isSuccess) {
             refreshSavedThemes()
@@ -209,21 +197,6 @@ class ThemeManageViewModel(
                 )
             }
         )
-    }
-
-    private fun migrateLegacyThemes() {
-        launchExclusive {
-            _uiState.update { it.copy(loading = true) }
-            val result = themePackageManager.migrateLegacySavedThemes()
-            refreshSavedThemes()
-            _uiState.update { it.copy(hasLegacyThemes = result.failedCount > 0) }
-            _effects.emit(
-                ThemeManageEffect.LegacyMigrationFinished(
-                    migratedCount = result.migratedCount,
-                    failedCount = result.failedCount,
-                )
-            )
-        }
     }
 
     private fun launchExclusive(block: suspend () -> Unit) {
@@ -243,7 +216,6 @@ data class ThemeManageUiState(
     val loading: Boolean = false,
     val savedThemes: ImmutableList<SavedTheme> = persistentListOf(),
     val searchQuery: String = "",
-    val hasLegacyThemes: Boolean = false,
     val dialog: ThemeManageDialog? = null,
 )
 
@@ -265,7 +237,6 @@ sealed interface ThemeManageIntent {
     ) : ThemeManageIntent
 
     data class ImportPackage(val uri: String) : ThemeManageIntent
-    data class ImportLegacyJson(val uri: String) : ThemeManageIntent
     data class SaveTheme(
         val name: String,
         val data: ThemeExportData? = null,
@@ -274,7 +245,6 @@ sealed interface ThemeManageIntent {
 
     data class ApplySavedTheme(val theme: SavedTheme) : ThemeManageIntent
     data class DeleteSavedTheme(val theme: SavedTheme) : ThemeManageIntent
-    data object MigrateLegacyThemes : ThemeManageIntent
     data object OpenSaveDialog : ThemeManageIntent
     data class UpdateSaveName(val value: String) : ThemeManageIntent
     data class UpdateSearchQuery(val value: String) : ThemeManageIntent
@@ -284,17 +254,11 @@ sealed interface ThemeManageIntent {
     data object DismissDialog : ThemeManageIntent
     data class RequestExport(val theme: SavedTheme? = null) : ThemeManageIntent
     data object RequestImportPackage : ThemeManageIntent
-    data object RequestImportLegacyJson : ThemeManageIntent
 }
 
 sealed interface ThemeManageEffect {
     data class OpenExportDocument(val theme: SavedTheme?) : ThemeManageEffect
     data object OpenImportPackage : ThemeManageEffect
-    data object OpenImportLegacyJson : ThemeManageEffect
-    data class LegacyMigrationFinished(
-        val migratedCount: Int,
-        val failedCount: Int,
-    ) : ThemeManageEffect
 
     data class ShowResult(
         @param:StringRes val messageRes: Int,

@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -22,7 +21,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 
 // import top.yukonga.miuix.kmp.basic.theme.LocalColors as MiuixLocalColors
 
-@OptIn(ExperimentalMaterialApi::class)
 @Composable
 fun SettingCard(
     modifier: Modifier = Modifier,

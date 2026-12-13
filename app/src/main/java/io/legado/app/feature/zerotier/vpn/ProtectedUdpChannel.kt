@@ -47,7 +47,12 @@ class ProtectedUdpChannel(
             socket.send(packet)
             0
         } catch (e: Exception) {
-            Log.w(TAG, "UDP send failed to $remoteAddress: ${e.message}")
+            val msg = e.message.orEmpty()
+            if (msg.contains("ENETUNREACH", ignoreCase = true) || msg.contains("EHOSTUNREACH", ignoreCase = true)) {
+                Log.d(TAG, "UDP path unreachable $remoteAddress: $msg")
+            } else {
+                Log.w(TAG, "UDP send failed to $remoteAddress: $msg")
+            }
             -1
         }
     }

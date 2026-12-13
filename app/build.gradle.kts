@@ -16,8 +16,8 @@ android {
         applicationId = "com.zerotier.one.md3e"
         minSdk = 26
         targetSdk = 37
-        versionCode = 100
-        versionName = "1.0.0"
+        versionCode = 111
+        versionName = "1.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     androidResources {
@@ -38,12 +38,17 @@ android {
         resources {
             excludes += setOf(
                 "META-INF/LICENSE*",
+                "META-INF/**/LICENSE*",
                 "META-INF/NOTICE*",
-                "META-INF/DEPENDENCIES",
+                "META-INF/**/NOTICE*",
+                "META-INF/DEPENDENCIES*",
+                "META-INF/**/DEPENDENCIES*",
                 "META-INF/AL2.0",
                 "META-INF/LGPL2.1",
                 "META-INF/*.version",
                 "META-INF/versions/**",
+                "META-INF/*.kotlin_module",
+                "kotlin/**/*.kotlin_builtins",
                 "DebugProbesKt.bin",
                 "kotlin-tooling-metadata.json",
             )
@@ -83,6 +88,11 @@ dependencies {
     implementation(libs.kotlinx.collections.immutable)
     implementation(libs.kotlinx.serialization.json)
     implementation("androidx.documentfile:documentfile:1.1.0")
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("androidx.camera:camera-core:1.4.2")
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("androidx.camera:camera-view:1.4.2")
     implementation(libs.timber)
     testImplementation(libs.junit)
     androidTestImplementation(libs.bundles.androidTest)
@@ -119,7 +129,6 @@ dependencies {
     implementation(libs.androidx.compose.adaptive)
     implementation(libs.androidx.compose.adaptive.layout)
     implementation(libs.androidx.compose.adaptive.navigation)
-    implementation(libs.androidx.compose.material)
     implementation(libs.compose.materialIcons)
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.core)

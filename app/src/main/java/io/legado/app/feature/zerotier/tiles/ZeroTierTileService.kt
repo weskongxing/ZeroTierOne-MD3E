@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import android.os.Build
+import android.os.SystemClock
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import io.legado.app.App
@@ -14,8 +15,23 @@ import io.legado.app.feature.zerotier.data.VpnConnectionState
 import io.legado.app.feature.zerotier.system.AppLanguageManager
 import io.legado.app.feature.zerotier.vpn.VpnStateHolder
 import io.legado.app.feature.zerotier.vpn.ZeroTierVpnService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 
 abstract class ZeroTierTileService(private val slotIndex: Int) : TileService() {
+
+    companion object {
+        private const val CLICK_DEBOUNCE_MS = 450L
+    }
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var stateObserveJob: Job? = null
+    private var lastClickElapsedMs: Long = 0L
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(AppLanguageManager.wrapContext(base))
@@ -33,6 +49,20 @@ abstract class ZeroTierTileService(private val slotIndex: Int) : TileService() {
     override fun onStartListening() {
         super.onStartListening()
         refreshTileVisual()
+        startObservingLiveState()
+    }
+
+    override fun onStopListening() {
+        stateObserveJob?.cancel()
+        stateObserveJob = null
+        super.onStopListening()
+    }
+
+    override fun onDestroy() {
+        stateObserveJob?.cancel()
+        stateObserveJob = null
+        serviceScope.cancel()
+        super.onDestroy()
     }
 
     override fun onTileAdded() {
@@ -40,9 +70,38 @@ abstract class ZeroTierTileService(private val slotIndex: Int) : TileService() {
         refreshTileVisual()
     }
 
-    @SuppressLint("StartActivityAndCollapseDeprecated")
+    private fun startObservingLiveState() {
+        stateObserveJob?.cancel()
+        val store = (application as App).ztStore
+        stateObserveJob = serviceScope.launch {
+            combine(VpnStateHolder.snapshot, store.state) { snap, persisted ->
+                snap to persisted
+            }.collect {
+                refreshTileVisual()
+            }
+        }
+    }
+
     override fun onClick() {
         super.onClick()
+        if (isLocked) {
+            unlockAndRun { handleTileClick() }
+        } else {
+            handleTileClick()
+        }
+    }
+
+    private fun handleTileClick() {
+        if (stateObserveJob?.isActive != true) {
+            startObservingLiveState()
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastClickElapsedMs < CLICK_DEBOUNCE_MS) {
+            refreshTileVisual()
+            return
+        }
+        lastClickElapsedMs = now
+
         val store = (application as App).ztStore
         val slot = store.getTileSlot(slotIndex)
         if (slot == null) {
@@ -51,38 +110,80 @@ abstract class ZeroTierTileService(private val slotIndex: Int) : TileService() {
         }
 
         val snap = VpnStateHolder.current
-        val isThisActive = snap.activeNetworkId == slot.networkId &&
+        val isServiceAlive = ZeroTierVpnService.runningInstance != null
+        val isThisActive = isServiceAlive &&
+            snap.activeNetworkId == slot.networkId &&
             (snap.connectionState == VpnConnectionState.CONNECTED ||
                 snap.connectionState == VpnConnectionState.CONNECTING)
 
         if (isThisActive) {
-            ZeroTierVpnService.disconnect(applicationContext)
-        } else {
-            // Either disconnected or connected to ANOTHER network:
-            // ZeroTierVpnService.startConnect seamlessly disconnects the old network and connects this one.
-            val prepareIntent = VpnService.prepare(applicationContext)
-            if (prepareIntent == null) {
-                ZeroTierVpnService.startConnect(applicationContext, slot.networkId)
-            } else {
-                val relayIntent = Intent(applicationContext, VpnPermissionRelayActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    putExtra(ZeroTierVpnService.EXTRA_NETWORK_ID, slot.networkId)
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    val pi = PendingIntent.getActivity(
-                        this,
-                        1000 + slotIndex,
-                        relayIntent,
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                    )
-                    startActivityAndCollapse(pi)
-                } else {
-                    @Suppress("DEPRECATION")
-                    startActivityAndCollapse(relayIntent)
-                }
+            val stopped = ZeroTierVpnService.disconnect(applicationContext)
+            if (!stopped) {
+                launchRelayActivity(
+                    relayAction = VpnPermissionRelayActivity.ACTION_RELAY_DISCONNECT,
+                    networkId = slot.networkId
+                )
             }
+            refreshTileVisual()
+        } else if (isServiceAlive) {
+            // VPN service is already running in foreground; switch networks directly in-process.
+            val switched = ZeroTierVpnService.startConnect(applicationContext, slot.networkId)
+            if (!switched) {
+                launchRelayActivity(
+                    relayAction = VpnPermissionRelayActivity.ACTION_RELAY_CONNECT,
+                    networkId = slot.networkId
+                )
+            }
+            refreshTileVisual()
+        } else {
+            // Cold-start VPN connect when no ZeroTierVpnService is alive:
+            // On Android 14+ and OEM ROMs (ColorOS/HyperOS), calling startForegroundService()
+            // directly from a background TileService can throw ForegroundServiceStartNotAllowedException
+            // or be silently dropped. Routing through our transparent relay Activity via
+            // startActivityAndCollapse(PendingIntent) elevates to TOP foreground for ~15ms and
+            // guarantees FGS start & VPN permission handling.
+            val prepareIntent = VpnService.prepare(applicationContext)
+            val appInForeground = (application as? App)?.isAppInForeground == true
+            if (prepareIntent == null && appInForeground) {
+                if (!ZeroTierVpnService.startConnect(applicationContext, slot.networkId)) {
+                    launchRelayActivity(
+                        relayAction = VpnPermissionRelayActivity.ACTION_RELAY_CONNECT,
+                        networkId = slot.networkId
+                    )
+                }
+            } else {
+                launchRelayActivity(
+                    relayAction = VpnPermissionRelayActivity.ACTION_RELAY_CONNECT,
+                    networkId = slot.networkId
+                )
+            }
+            refreshTileVisual()
         }
-        refreshTileVisual()
+    }
+
+    @SuppressLint("StartActivityAndCollapseDeprecated")
+    private fun launchRelayActivity(relayAction: String, networkId: Long) {
+        val relayIntent = Intent(applicationContext, VpnPermissionRelayActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                    Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+            )
+            putExtra(VpnPermissionRelayActivity.EXTRA_RELAY_ACTION, relayAction)
+            putExtra(ZeroTierVpnService.EXTRA_NETWORK_ID, networkId)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val pi = PendingIntent.getActivity(
+                this,
+                1000 + slotIndex,
+                relayIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            startActivityAndCollapse(pi)
+        } else {
+            @Suppress("DEPRECATION")
+            startActivityAndCollapse(relayIntent)
+        }
     }
 
     private fun refreshTileVisual() {
