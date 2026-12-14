@@ -11,6 +11,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import io.legado.app.App
 import io.legado.app.R
+import io.legado.app.feature.zerotier.data.LiveNetworkStatus
 import io.legado.app.feature.zerotier.data.VpnConnectionState
 import io.legado.app.feature.zerotier.system.AppLanguageManager
 import io.legado.app.feature.zerotier.vpn.VpnStateHolder
@@ -228,7 +229,13 @@ abstract class ZeroTierTileService(private val slotIndex: Int) : TileService() {
             isThisNetwork && snap.connectionState == VpnConnectionState.CONNECTING -> {
                 tile.state = Tile.STATE_ACTIVE
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    tile.subtitle = localized.getString(R.string.zt_connecting_ellipsis)
+                    tile.subtitle = when (snap.liveNetworkDetail?.takeIf { it.networkId == slot.networkId }?.status) {
+                        LiveNetworkStatus.ACCESS_DENIED -> localized.getString(R.string.zt_status_access_denied)
+                        LiveNetworkStatus.NOT_FOUND -> localized.getString(R.string.zt_status_not_found)
+                        LiveNetworkStatus.AUTHENTICATION_REQUIRED -> localized.getString(R.string.zt_status_auth_required)
+                        LiveNetworkStatus.PORT_ERROR -> localized.getString(R.string.zt_status_port_error)
+                        else -> localized.getString(R.string.zt_connecting_ellipsis)
+                    }
                 }
             }
             isOtherNetworkActive -> {

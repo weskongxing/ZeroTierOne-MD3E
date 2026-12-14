@@ -130,6 +130,7 @@ open class MainActivity : ComponentActivity() {
         super.onResume()
         val ztStore = (application as App).ztStore
         RecentsCardController.apply(this, ztStore.currentState.settings.hideFromRecents)
+        ZeroTierVpnService.refreshActiveNetworkConfig(applicationContext)
     }
 
     private fun requestVpnConnect(networkId: Long) {

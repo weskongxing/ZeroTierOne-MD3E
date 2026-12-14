@@ -229,7 +229,9 @@ internal fun NetworkDetailContent(
                 }
                 AppText(
                     text = when {
-                        isThisActive && liveStatusText != null -> stringResource(R.string.zt_detail_status_connected, liveStatusText)
+                        isThisActive && runtime.connectionState == VpnConnectionState.CONNECTED && liveStatusText != null ->
+                            stringResource(R.string.zt_detail_status_connected, liveStatusText)
+                        isThisActive && liveStatusText != null -> liveStatusText
                         isThisActive -> stringResource(R.string.zt_detail_status_connecting)
                         isOtherActive -> stringResource(R.string.zt_detail_status_other_active)
                         else -> stringResource(R.string.zt_detail_status_disconnected)

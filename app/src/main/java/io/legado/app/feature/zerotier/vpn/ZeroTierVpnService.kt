@@ -176,6 +176,11 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
             }
             runCatching { context.startService(intent) }
         }
+
+        fun refreshActiveNetworkConfig(context: Context) {
+            val active = runningInstance ?: return
+            active.requestConfigRefreshDirect()
+        }
     }
 
     private data class PhysicalNetworkSnapshot(
@@ -218,6 +223,9 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
     private var appliedTunnelMtu: Int = 0
 
     @Volatile
+    private var appliedTunnelConfig: VirtualNetworkConfig? = null
+
+    @Volatile
     private var node: Node? = null
 
     @Volatile
@@ -243,6 +251,12 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
 
     @Volatile
     private var nextDeadlineMs: Long = 0L
+
+    @Volatile
+    private var bgWakeupRequested: Boolean = false
+
+    @Volatile
+    private var lastLiveConfigRefreshMs: Long = 0L
 
     @Volatile
     private var isForegroundStarted = false
@@ -296,6 +310,26 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
         }
     }
 
+    internal fun requestConfigRefreshDirect() {
+        val activeId = activeNetworkId ?: return
+        if (node == null) return
+        val now = System.currentTimeMillis()
+        val shouldQueryController = (now - lastLiveConfigRefreshMs) >= 1500L
+        if (shouldQueryController) {
+            lastLiveConfigRefreshMs = now
+        }
+        scheduleBackgroundWakeup(0L)
+        controlExecutor.execute {
+            if (activeNetworkId != activeId) return@execute
+            if (shouldQueryController) {
+                // Node::join on an already-joined network triggers an immediate
+                // controller config request (detecting both authorization & revocation).
+                runCatching { node?.join(activeId) }
+            }
+            publishPeersAndStatus()
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action ?: return START_NOT_STICKY
         when (action) {
@@ -316,7 +350,7 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
                 controlExecutor.execute {
                     if (activeNetworkId == targetId) {
                         val rec = store.findNetwork(targetId)
-                        if (rec != null) applyTunnelConfig(rec)
+                        if (rec != null) applyTunnelConfig(rec, force = true)
                     }
                 }
                 return START_STICKY
@@ -463,6 +497,7 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
                 runCatching { node?.orbit(moon.worldId, moon.seed) }
             }
             store.markNetworkConnected(targetNetworkId)
+            scheduleBackgroundWakeup(0L)
             publishPeersAndStatus()
         }
     }
@@ -549,6 +584,13 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
                 it.copy(nodeIdHex = nodeHex, coreVersion = verStr)
             }
 
+            bgWakeLock.lock()
+            try {
+                nextDeadlineMs = 0L
+                bgWakeupRequested = true
+            } finally {
+                bgWakeLock.unlock()
+            }
             udpThread = Thread(channel, "ZT-UdpListener").apply { start() }
             backgroundThread = Thread({ runBackgroundLoop() }, "ZT-BgTasks").apply { start() }
             registerNetworkCallback()
@@ -569,7 +611,11 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
     private fun scheduleBackgroundWakeup(deadline: Long) {
         bgWakeLock.lock()
         try {
-            if (deadline <= 0L || nextDeadlineMs <= 0L || deadline < nextDeadlineMs) {
+            if (deadline <= 0L) {
+                bgWakeupRequested = true
+                nextDeadlineMs = 0L
+                bgWakeCondition.signalAll()
+            } else if (nextDeadlineMs <= 0L || deadline < nextDeadlineMs) {
                 nextDeadlineMs = deadline
                 bgWakeCondition.signalAll()
             }
@@ -586,12 +632,24 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
             val activeNode = node ?: break
             try {
                 val now = System.currentTimeMillis()
-                if (nextDeadlineMs <= now) {
+                val shouldRunBg: Boolean
+                bgWakeLock.lock()
+                try {
+                    shouldRunBg = bgWakeupRequested || nextDeadlineMs <= now
+                    if (shouldRunBg) {
+                        bgWakeupRequested = false
+                    }
+                } finally {
+                    bgWakeLock.unlock()
+                }
+                if (shouldRunBg) {
                     nextArr[0] = 0L
                     val res = activeNode.processBackgroundTasks(now, nextArr)
                     bgWakeLock.lock()
                     try {
-                        nextDeadlineMs = nextArr[0]
+                        if (!bgWakeupRequested) {
+                            nextDeadlineMs = nextArr[0]
+                        }
                     } finally {
                         bgWakeLock.unlock()
                     }
@@ -600,15 +658,17 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
                         break
                     }
                 }
-                if (now - lastUiPollMs >= 2500L) {
+                if (now - lastUiPollMs >= 2000L) {
                     lastUiPollMs = now
                     publishPeersAndStatus()
                 }
                 bgWakeLock.lock()
                 try {
-                    val remaining = nextDeadlineMs - System.currentTimeMillis()
-                    if (remaining > 0L) {
-                        bgWakeCondition.await(remaining.coerceAtMost(250L), TimeUnit.MILLISECONDS)
+                    if (!bgWakeupRequested) {
+                        val remaining = nextDeadlineMs - System.currentTimeMillis()
+                        if (remaining > 0L) {
+                            bgWakeCondition.await(remaining.coerceAtMost(250L), TimeUnit.MILLISECONDS)
+                        }
                     }
                 } finally {
                     bgWakeLock.unlock()
@@ -636,53 +696,134 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
         op: VirtualNetworkConfigOperation,
         config: VirtualNetworkConfig
     ): Int {
-        Log.i(TAG, "Network config op=$op status=${config.status} name=${config.name}")
-        if (networkId != activeNetworkId) return 0
+        return try {
+            Log.i(TAG, "Network config op=$op status=${config.status} name=${config.name} ips=${config.assignedAddresses?.size ?: 0}")
+            if (networkId != activeNetworkId) return 0
 
-        when (op) {
-            VirtualNetworkConfigOperation.VIRTUAL_NETWORK_CONFIG_OPERATION_UP,
-            VirtualNetworkConfigOperation.VIRTUAL_NETWORK_CONFIG_OPERATION_CONFIG_UPDATE -> {
-                val prev = configCache[networkId]
-                configCache[networkId] = config
-                if (!config.name.isNullOrBlank()) {
-                    store.updateNetworkName(networkId, config.name)
+            when (op) {
+                VirtualNetworkConfigOperation.VIRTUAL_NETWORK_CONFIG_OPERATION_UP,
+                VirtualNetworkConfigOperation.VIRTUAL_NETWORK_CONFIG_OPERATION_CONFIG_UPDATE -> {
+                    handleNetworkConfigUpdate(networkId, config, fromCallback = true)
                 }
-                publishNetworkDetail(networkId, config)
-
-                // Always establish the TUN interface if not yet created (e.g. cached netconf arrives on UP),
-                // or reconfigure when the controller sends an updated config.
-                val needsTunnel = vpnDescriptor == null || prev == null || prev != config
-                if (needsTunnel && config.status == VirtualNetworkStatus.NETWORK_STATUS_OK) {
-                    val expectedSeq = commandSeq.get()
-                    controlExecutor.execute {
-                        if (commandSeq.get() != expectedSeq) return@execute
-                        val rec = store.findNetwork(networkId)
-                        if (rec != null && activeNetworkId == networkId) {
-                            applyTunnelConfig(rec)
-                        }
-                    }
-                } else if (config.status != VirtualNetworkStatus.NETWORK_STATUS_OK &&
-                    config.status != VirtualNetworkStatus.NETWORK_STATUS_REQUESTING_CONFIGURATION
-                ) {
-                    val statusText = statusToHumanText(mapStatus(config.status))
-                    updateNotification("ZeroTier: $statusText", ZeroTierValidators.formatNetworkId(networkId))
+                VirtualNetworkConfigOperation.VIRTUAL_NETWORK_CONFIG_OPERATION_DOWN,
+                VirtualNetworkConfigOperation.VIRTUAL_NETWORK_CONFIG_OPERATION_DESTROY -> {
+                    configCache.remove(networkId)
                 }
             }
-            VirtualNetworkConfigOperation.VIRTUAL_NETWORK_CONFIG_OPERATION_DOWN,
-            VirtualNetworkConfigOperation.VIRTUAL_NETWORK_CONFIG_OPERATION_DESTROY -> {
-                configCache.remove(networkId)
-            }
+            0
+        } catch (t: Throwable) {
+            Log.e(TAG, "Error handling onNetworkConfigurationUpdated for $networkId", t)
+            0
         }
-        return 0
     }
 
-    private fun applyTunnelConfig(record: NetworkRecord) {
+    private fun handleNetworkConfigUpdate(
+        networkId: Long,
+        config: VirtualNetworkConfig,
+        fromCallback: Boolean
+    ) {
+        if (networkId != activeNetworkId) return
+
+        val prev = configCache[networkId]
+        val sameConfig = isSameNetworkConfig(prev, config)
+        val statusChanged = prev?.status != config.status
+        configCache[networkId] = config
+
+        if (!config.name.isNullOrBlank()) {
+            store.updateNetworkName(networkId, config.name)
+        }
+        if (fromCallback || !sameConfig) {
+            publishNetworkDetail(networkId, config, notifyTiles = !sameConfig || statusChanged)
+        }
+
+        val disableIpv6 = store.currentState.settings.disableIpv6
+        val hasUsableIp = hasUsableAssignedAddress(config, disableIpv6)
+
+        if (config.status == VirtualNetworkStatus.NETWORK_STATUS_OK) {
+            if (hasUsableIp && (vpnDescriptor == null || !sameConfig)) {
+                val expectedSeq = commandSeq.get()
+                controlExecutor.execute {
+                    if (commandSeq.get() != expectedSeq) return@execute
+                    val rec = store.findNetwork(networkId)
+                    if (rec != null && activeNetworkId == networkId) {
+                        applyTunnelConfig(rec)
+                    }
+                }
+            } else if (!hasUsableIp) {
+                if (!sameConfig || statusChanged) {
+                    Log.i(TAG, "Network ${ZeroTierValidators.formatNetworkId(networkId)} authorized (OK), awaiting IP assignment")
+                    val title = store.findNetwork(networkId)?.displayName ?: ZeroTierValidators.formatNetworkId(networkId)
+                    updateNotification(
+                        lstr(R.string.zt_vpn_notif_connecting_title, title),
+                        lstr(R.string.zt_waiting_controller_ip)
+                    )
+                }
+                if (fromCallback) {
+                    scheduleBackgroundWakeup(0L)
+                }
+            }
+        } else if (config.status != VirtualNetworkStatus.NETWORK_STATUS_REQUESTING_CONFIGURATION) {
+            if (vpnDescriptor != null) {
+                val expectedSeq = commandSeq.get()
+                controlExecutor.execute {
+                    synchronized(lock) {
+                        if (commandSeq.get() != expectedSeq || activeNetworkId != networkId) return@synchronized
+                        if (configCache[networkId]?.status != VirtualNetworkStatus.NETWORK_STATUS_OK) {
+                            cancelScheduledWarmups()
+                            tunTapAdapter?.stopTunnel()
+                            tunTapAdapter?.clearRoutes()
+                            closeVpnDescriptorLocked()
+                            Log.i(TAG, "ZeroTier TUN closed for ${ZeroTierValidators.formatNetworkId(networkId)} (status=${configCache[networkId]?.status})")
+                        }
+                    }
+                }
+            }
+            if (!sameConfig || statusChanged) {
+                val statusText = statusToHumanText(mapStatus(config.status))
+                updateNotification("ZeroTier: $statusText", ZeroTierValidators.formatNetworkId(networkId))
+            }
+        }
+    }
+
+    private fun hasUsableAssignedAddress(config: VirtualNetworkConfig, disableIpv6: Boolean): Boolean {
+        val addrs = config.assignedAddresses ?: return false
+        return addrs.any { isa ->
+            val inet = isa?.address ?: return@any false
+            !disableIpv6 || inet !is Inet6Address
+        }
+    }
+
+    private fun isSameNetworkConfig(a: VirtualNetworkConfig?, b: VirtualNetworkConfig): Boolean {
+        if (a == null) return false
+        if (a === b) return true
+        return runCatching { a == b }.getOrElse {
+            a.nwid == b.nwid &&
+                a.status == b.status &&
+                a.name == b.name &&
+                a.mtu == b.mtu &&
+                a.netconfRevision == b.netconfRevision &&
+                (a.assignedAddresses?.size ?: 0) == (b.assignedAddresses?.size ?: 0) &&
+                (a.routes?.size ?: 0) == (b.routes?.size ?: 0)
+        }
+    }
+
+    private fun applyTunnelConfig(record: NetworkRecord, force: Boolean = false) {
         synchronized(lock) {
             if (activeNetworkId != record.networkId) return
             val activeNode = node ?: return
             val adapter = tunTapAdapter ?: return
             val vnc = configCache[record.networkId] ?: return
+            if (vnc.status != VirtualNetworkStatus.NETWORK_STATUS_OK) return
             val disableIpv6 = store.currentState.settings.disableIpv6
+            val baseMtu = if (vnc.mtu > 0) vnc.mtu else 2800
+            val mtu = computeSafeTunnelMtu(baseMtu)
+            if (!force &&
+                vpnDescriptor != null &&
+                appliedTunnelMtu == mtu &&
+                isSameNetworkConfig(appliedTunnelConfig, vnc)
+            ) {
+                return
+            }
 
             adapter.stopTunnel()
             adapter.clearRoutes()
@@ -757,8 +898,6 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
 
             applyDnsToBuilder(builder, record, vnc, disableIpv6)
 
-            val baseMtu = if (vnc.mtu > 0) vnc.mtu else 2800
-            val mtu = computeSafeTunnelMtu(baseMtu)
             appliedTunnelMtu = mtu
             builder.setMtu(mtu)
             builder.setSession("ZeroTier One (${record.displayName})")
@@ -782,6 +921,7 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
             }
 
             vpnDescriptor = established
+            appliedTunnelConfig = vnc
             adapter.startTunnel(established)
 
             val now = System.currentTimeMillis()
@@ -887,26 +1027,44 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
         }
     }
 
-    private fun publishNetworkDetail(networkId: Long, config: VirtualNetworkConfig) {
+    private fun publishNetworkDetail(
+        networkId: Long,
+        config: VirtualNetworkConfig,
+        notifyTiles: Boolean = true
+    ) {
         val disableIpv6 = store.currentState.settings.disableIpv6
-        val ips = config.assignedAddresses.mapNotNull { isa ->
-            val addr = isa.address ?: return@mapNotNull null
-            if (disableIpv6 && addr is Inet6Address) return@mapNotNull null
-            "${addr.hostAddress}/${isa.port}"
+        val mappedStatus = mapStatus(config.status)
+        val isAuthorized = mappedStatus == LiveNetworkStatus.OK
+        val ips = if (isAuthorized) {
+            config.assignedAddresses.orEmpty().mapNotNull { isa ->
+                val addr = isa?.address ?: return@mapNotNull null
+                if (disableIpv6 && addr is Inet6Address) return@mapNotNull null
+                "${addr.hostAddress}/${isa.port}"
+            }
+        } else {
+            emptyList()
         }
-        val routes = config.routes.mapNotNull { r ->
-            val target = r.target ?: return@mapNotNull null
-            val addr = target.address ?: return@mapNotNull null
-            if (disableIpv6 && addr is Inet6Address) return@mapNotNull null
-            val viaStr = r.via?.address?.hostAddress?.let { " via $it" }.orEmpty()
-            "${addr.hostAddress}/${target.port}$viaStr"
+        val routes = if (isAuthorized) {
+            config.routes.orEmpty().mapNotNull { r ->
+                val target = r?.target ?: return@mapNotNull null
+                val addr = target.address ?: return@mapNotNull null
+                if (disableIpv6 && addr is Inet6Address) return@mapNotNull null
+                val viaStr = r.via?.address?.hostAddress?.let { " via $it" }.orEmpty()
+                "${addr.hostAddress}/${target.port}$viaStr"
+            }
+        } else {
+            emptyList()
         }
-        val dnsServers = config.dns?.servers?.mapNotNull { it.address?.hostAddress }.orEmpty()
+        val dnsServers = if (isAuthorized) {
+            config.dns?.servers?.mapNotNull { it?.address?.hostAddress }.orEmpty()
+        } else {
+            emptyList()
+        }
         val detail = LiveNetworkDetail(
             networkId = networkId,
             networkIdHex = ZeroTierValidators.formatNetworkId(networkId),
             name = config.name.orEmpty(),
-            status = mapStatus(config.status),
+            status = mappedStatus,
             type = if (config.type == VirtualNetworkType.NETWORK_TYPE_PUBLIC) "PUBLIC" else "PRIVATE",
             macAddress = ZeroTierValidators.formatMacAddress(config.mac),
             mtu = config.mtu,
@@ -914,7 +1072,7 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
             bridgeEnabled = config.isBridge,
             assignedAddresses = ips,
             managedRoutes = routes,
-            dnsDomain = config.dns?.domain.orEmpty(),
+            dnsDomain = if (isAuthorized) config.dns?.domain.orEmpty() else "",
             dnsServers = dnsServers
         )
         VpnStateHolder.update { snap ->
@@ -923,15 +1081,19 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
                 detail.status == LiveNetworkStatus.OK && vpnDescriptor != null -> VpnConnectionState.CONNECTED
                 detail.status == LiveNetworkStatus.ACCESS_DENIED ||
                     detail.status == LiveNetworkStatus.NOT_FOUND ||
+                    detail.status == LiveNetworkStatus.AUTHENTICATION_REQUIRED ||
                     detail.status == LiveNetworkStatus.PORT_ERROR -> VpnConnectionState.CONNECTING
                 else -> snap.connectionState
             }
             snap.copy(
                 connectionState = nextState,
+                connectedSinceMs = if (nextState == VpnConnectionState.CONNECTED) snap.connectedSinceMs else null,
                 liveNetworkDetail = detail
             )
         }
-        TileSlotManager.requestRefreshAll(this)
+        if (notifyTiles) {
+            TileSlotManager.requestRefreshAll(this)
+        }
     }
 
     private fun publishPeersAndStatus() {
@@ -974,6 +1136,16 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
                 peers = peers
             )
         }
+
+        // Belt-and-suspenders reconciliation: ensure any post-authorization config/IP update
+        // reflected in the native core immediately updates UI state and establishes the TUN.
+        val activeId = activeNetworkId
+        if (activeId != null) {
+            val liveCfg = runCatching { activeNode.networkConfig(activeId) }.getOrNull()
+            if (liveCfg != null) {
+                handleNetworkConfigUpdate(activeId, liveCfg, fromCallback = false)
+            }
+        }
     }
 
     private fun stopZeroTierInternal(emitDisconnectedState: Boolean = true) {
@@ -1012,6 +1184,13 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
             runCatching { node?.close() }
             node = null
             configCache.clear()
+            bgWakeLock.lock()
+            try {
+                nextDeadlineMs = 0L
+                bgWakeupRequested = false
+            } finally {
+                bgWakeLock.unlock()
+            }
 
             if (emitDisconnectedState) {
                 VpnStateHolder.update {
@@ -1032,6 +1211,7 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
     private fun closeVpnDescriptorLocked() {
         runCatching { vpnDescriptor?.close() }
         vpnDescriptor = null
+        appliedTunnelConfig = null
     }
 
     private fun stopForegroundAndSelf(startId: Int? = null) {
@@ -1134,6 +1314,7 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
                                 store.currentState.moons.forEach { moon ->
                                     runCatching { node?.orbit(moon.worldId, moon.seed) }
                                 }
+                                scheduleBackgroundWakeup(0L)
                                 publishPeersAndStatus()
                             }
                         }
@@ -1155,7 +1336,7 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
                     if (commandSeq.get() != expectedSeq) return@execute
                     val rec = store.findNetwork(activeId)
                     if (rec != null && activeNetworkId == activeId) {
-                        applyTunnelConfig(rec)
+                        applyTunnelConfig(rec, force = true)
                     }
                 }
             }

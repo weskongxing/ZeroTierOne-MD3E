@@ -279,9 +279,17 @@ private fun NodeStatusHeroCard(
     onJoinNetwork: () -> Unit,
 ) {
     val nodeId = runtime.nodeIdHex.ifBlank { fallbackNodeId }.ifBlank { stringResource(R.string.zt_waiting_generate) }
+    val liveStatus = runtime.liveNetworkDetail?.takeIf { it.networkId == runtime.activeNetworkId }?.status
     val statusText = when (runtime.connectionState) {
         VpnConnectionState.CONNECTED -> stringResource(R.string.zt_hero_connected)
-        VpnConnectionState.CONNECTING -> stringResource(R.string.zt_hero_connecting)
+        VpnConnectionState.CONNECTING -> when (liveStatus) {
+            LiveNetworkStatus.ACCESS_DENIED,
+            LiveNetworkStatus.NOT_FOUND,
+            LiveNetworkStatus.AUTHENTICATION_REQUIRED,
+            LiveNetworkStatus.PORT_ERROR,
+            LiveNetworkStatus.CLIENT_TOO_OLD -> statusLabel(liveStatus)
+            else -> stringResource(R.string.zt_hero_connecting)
+        }
         VpnConnectionState.ERROR -> stringResource(R.string.zt_hero_error)
         VpnConnectionState.DISCONNECTED -> stringResource(R.string.zt_hero_disconnected)
     }
@@ -479,6 +487,7 @@ private fun NetworkRowCard(
                 }
 
                 val stateTag = when {
+                    isActive && liveStatus != null && liveStatus != LiveNetworkStatus.OK -> statusLabel(liveStatus)
                     isConnecting -> stringResource(R.string.zt_connecting_ellipsis)
                     liveStatus != null -> statusLabel(liveStatus)
                     isActive -> stringResource(R.string.zt_connected)
