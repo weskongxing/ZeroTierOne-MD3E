@@ -161,7 +161,6 @@ internal fun NetworkDetailContent(
     val liveDetail = runtime.liveNetworkDetail?.takeIf { it.networkId == networkId }
     val boundTile = persisted.tileSlots.firstOrNull { it.networkId == networkId }
 
-    var routeViaZeroTier by remember(record.networkId) { mutableStateOf(record.routeViaZeroTier) }
     var dnsMode by remember(record.networkId) { mutableStateOf(record.dnsMode) }
     var dnsV4Primary by remember(record.networkId) { mutableStateOf(record.customDnsV4Primary) }
     var dnsV4Secondary by remember(record.networkId) { mutableStateOf(record.customDnsV4Secondary) }
@@ -170,7 +169,6 @@ internal fun NetworkDetailContent(
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(record) {
-        routeViaZeroTier = record.routeViaZeroTier
         dnsMode = record.dnsMode
         dnsV4Primary = record.customDnsV4Primary
         dnsV4Secondary = record.customDnsV4Secondary
@@ -349,8 +347,10 @@ internal fun NetworkDetailContent(
             SwitchSettingItem(
                 title = stringResource(R.string.zt_default_route_title),
                 description = stringResource(R.string.zt_default_route_detail_desc),
-                checked = routeViaZeroTier,
-                onCheckedChange = { routeViaZeroTier = it },
+                checked = record.routeViaZeroTier,
+                onCheckedChange = { enabled ->
+                    viewModel.setRouteViaZeroTier(networkId, enabled)
+                },
             )
             DropdownListSettingItem(
                 title = stringResource(R.string.zt_dns_resolve_mode),
@@ -422,7 +422,7 @@ internal fun NetworkDetailContent(
             onClick = {
                 viewModel.updateNetworkConfig(
                     networkId = networkId,
-                    routeViaZeroTier = routeViaZeroTier,
+                    routeViaZeroTier = record.routeViaZeroTier,
                     dnsMode = dnsMode,
                     dnsV4Primary = dnsV4Primary,
                     dnsV4Secondary = dnsV4Secondary,

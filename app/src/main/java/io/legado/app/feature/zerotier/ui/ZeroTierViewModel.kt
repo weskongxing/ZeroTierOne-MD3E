@@ -98,6 +98,18 @@ class ZeroTierViewModel(application: Application) : AndroidViewModel(application
         onJoined(parsedId)
     }
 
+    fun setRouteViaZeroTier(networkId: Long, enabled: Boolean) {
+        val existing = store.findNetwork(networkId) ?: return
+        if (existing.routeViaZeroTier == enabled) return
+        store.upsertNetwork(existing.copy(routeViaZeroTier = enabled))
+        if (runtime.value.activeNetworkId == networkId &&
+            runtime.value.connectionState == VpnConnectionState.CONNECTED
+        ) {
+            ZeroTierVpnService.reconfigure(app, networkId)
+            emitMessage(str(R.string.zt_msg_config_reapplied))
+        }
+    }
+
     fun updateNetworkConfig(
         networkId: Long,
         routeViaZeroTier: Boolean,

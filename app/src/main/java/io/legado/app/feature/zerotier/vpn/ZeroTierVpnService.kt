@@ -139,6 +139,11 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
         }
 
         fun reconfigure(context: Context, networkId: Long) {
+            val active = runningInstance
+            if (active != null) {
+                active.requestReconfigureDirect(networkId)
+                return
+            }
             val intent = Intent(context, ZeroTierVpnService::class.java).apply {
                 action = ACTION_RECONFIGURE
                 putExtra(EXTRA_NETWORK_ID, networkId)
@@ -306,6 +311,17 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
             stopZeroTierInternal(emitDisconnectedState = commandSeq.get() == seq)
             if (commandSeq.get() == seq) {
                 stopForegroundAndSelf(startId)
+            }
+        }
+    }
+
+    internal fun requestReconfigureDirect(targetId: Long) {
+        controlExecutor.execute {
+            if (activeNetworkId == targetId) {
+                val rec = store.findNetwork(targetId)
+                if (rec != null) {
+                    applyTunnelConfig(rec, force = true)
+                }
             }
         }
     }
@@ -862,17 +878,10 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
                 return
             }
 
-            // Allow un-tunneled address families to bypass VPN instead of injecting ::/0 unreachable,
-            // which otherwise breaks dual-stack cellular IPv6 traffic on 4G/5G carriers.
-            if (!addedV4Address) {
-                runCatching { builder.allowFamily(OsConstants.AF_INET) }
-            }
-            if (!addedV6Address) {
-                runCatching { builder.allowFamily(OsConstants.AF_INET6) }
-            }
-
             val v4Any = InetAddress.getByName("0.0.0.0")
             val v6Any = InetAddress.getByName("::")
+            var addedDefaultV4 = false
+            var addedDefaultV6 = false
             for (r in vnc.routes) {
                 val target = r.target ?: continue
                 val targetAddr = target.address ?: continue
@@ -886,10 +895,23 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
                         builder.addRoute(routeNet, targetPrefix)
                         val viaAddr = r.via?.address?.takeUnless { it.isAnyLocalAddress }
                         adapter.addRoute(VirtualRoute(routeNet, targetPrefix, viaAddr))
+                        if (isDefaultRoute) {
+                            if (isV6) addedDefaultV6 = true else addedDefaultV4 = true
+                        }
                     }
                 }
             }
             runCatching { builder.addRoute(InetAddress.getByName("224.0.0.0"), 4) }
+
+            // In split-tunnel mode, allow un-tunneled address families to bypass VPN so dual-stack
+            // 4G/5G IPv6 traffic isn't blackholed. In global routing mode (0.0.0.0/0 active without
+            // IPv6 tunnel), do NOT allow IPv6 bypass so global traffic doesn't leak outside ZeroTier.
+            if (!addedV4Address && !(record.routeViaZeroTier && addedDefaultV6)) {
+                runCatching { builder.allowFamily(OsConstants.AF_INET) }
+            }
+            if (!addedV6Address && !(record.routeViaZeroTier && addedDefaultV4)) {
+                runCatching { builder.allowFamily(OsConstants.AF_INET6) }
+            }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 builder.setMetered(false)
@@ -940,7 +962,7 @@ class ZeroTierVpnService : VpnService(), EventListener, VirtualNetworkConfigList
             )
             TileSlotManager.requestRefreshAll(this)
             scheduleGatewayArpWarmup(record.networkId, commandSeq.get())
-            Log.i(TAG, "ZeroTier TUN established for ${record.networkIdHex} (mtu=$mtu)")
+            Log.i(TAG, "ZeroTier TUN established for ${record.networkIdHex} (mtu=$mtu, globalRoute=${record.routeViaZeroTier}, defaultV4=$addedDefaultV4, defaultV6=$addedDefaultV6)")
         }
     }
 

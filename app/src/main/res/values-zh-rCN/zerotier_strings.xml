@@ -75,7 +75,7 @@
     <string name="zt_connecting_ellipsis">正在连接...</string>
     <string name="zt_connected">已连接</string>
     <string name="zt_disconnected">未连接</string>
-    <string name="zt_tag_default_route">默认路由</string>
+    <string name="zt_tag_default_route">全局路由</string>
     <string name="zt_tag_network_dns">网络 DNS</string>
     <string name="zt_tag_custom_dns">自定义 DNS</string>
     <string name="zt_tag_quick_tile">快捷磁贴 #%1$d</string>
@@ -108,7 +108,7 @@
     <string name="zt_section_connect_route">连接与路由</string>
     <string name="zt_connect_immediately_title">加入后立即连接</string>
     <string name="zt_connect_immediately_desc">保存网络后立刻启动 ZeroTier VPN 连接</string>
-    <string name="zt_default_route_title">全局默认路由 (Route via ZeroTier)</string>
+    <string name="zt_default_route_title">全局路由</string>
     <string name="zt_default_route_desc">将所有默认出口流量转发至 ZeroTier 托管默认路由</string>
     <string name="zt_section_dns">DNS 设置</string>
     <string name="zt_dns_mode_title">DNS 模式</string>

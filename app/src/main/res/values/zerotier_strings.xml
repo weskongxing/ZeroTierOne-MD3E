@@ -75,7 +75,7 @@
     <string name="zt_connecting_ellipsis">Connecting...</string>
     <string name="zt_connected">Connected</string>
     <string name="zt_disconnected">Disconnected</string>
-    <string name="zt_tag_default_route">Default Route</string>
+    <string name="zt_tag_default_route">Global Routing</string>
     <string name="zt_tag_network_dns">Network DNS</string>
     <string name="zt_tag_custom_dns">Custom DNS</string>
     <string name="zt_tag_quick_tile">Quick Tile #%1$d</string>
@@ -108,7 +108,7 @@
     <string name="zt_section_connect_route">Connection &amp; Routing</string>
     <string name="zt_connect_immediately_title">Connect Immediately</string>
     <string name="zt_connect_immediately_desc">Start ZeroTier VPN right after saving this network</string>
-    <string name="zt_default_route_title">Global Default Route (Route via ZeroTier)</string>
+    <string name="zt_default_route_title">Global Routing</string>
     <string name="zt_default_route_desc">Route all default traffic via ZeroTier managed default route</string>
     <string name="zt_section_dns">DNS Settings</string>
     <string name="zt_dns_mode_title">DNS Mode</string>
